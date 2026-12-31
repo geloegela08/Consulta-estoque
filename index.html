@@ -173,11 +173,17 @@ main{width:100%;max-width:680px;margin:0 auto;padding:0 16px 40px}
 .scanner-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:max(env(safe-area-inset-top,0px),12px) 16px 12px}
 .scanner-top p{color:#fff;font-size:16px;font-weight:700;margin:0}
 .scanner-close{flex:none;width:44px;height:44px;border-radius:999px;background:rgba(255,255,255,.16);color:#fff;font-size:26px;line-height:1}
+.scanner-actions{display:flex;align-items:center;gap:10px;flex:none}
+.scanner-flash{flex:none;width:48px;height:48px;border-radius:999px;background:rgba(255,255,255,.16);color:#fff;display:flex;align-items:center;justify-content:center}
+.scanner-flash svg{width:26px;height:26px}
+.scanner-flash[aria-pressed="true"]{background:var(--amber);color:var(--on-amber)}
+.scanner-flash.is-unsupported{opacity:.55}
 .scanner-view{position:relative;flex:1;overflow:hidden}
 .scanner-view video{width:100%;height:100%;object-fit:cover;display:block}
 .scanner-frame{pointer-events:none;position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 .scanner-frame div{width:82%;max-width:448px;height:176px;border:4px solid var(--amber);border-radius:18px;box-shadow:0 0 0 9999px rgba(0,0,0,.45)}
-.scanner-msg{position:absolute;left:0;right:0;bottom:32px;text-align:center;color:#fff;font-size:14px;margin:0;padding:0 16px}
+.scanner-msg{position:absolute;left:50%;transform:translateX(-50%);bottom:20px;width:max-content;max-width:calc(100% - 32px);text-align:center;color:#fff;background:rgba(0,0,0,.62);border-radius:16px;font-size:14px;font-weight:600;line-height:1.45;margin:0;padding:8px 14px}
+.scanner-msg:empty{display:none}
 .scanner-frame.ok div{border-color:#22c55e}
 .scanner-frame.bad div{border-color:#ef4444}
 .scanner-count{color:#bae6fd;font-size:13px;font-weight:700;margin:2px 0 0}
@@ -939,7 +945,8 @@ var ICONS={
   snow:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17M12 2l-2.5 2.5M12 2l2.5 2.5M12 22l-2.5-2.5M12 22l2.5-2.5"/></svg>',
   sound:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.4 5.6a9 9 0 0 1 0 12.8"/></svg>',
   mute:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none"/><path d="m16 9 6 6m0-6-6 6"/></svg>',
-  download:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v12m0 0 4-4m-4 4-4-4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" stroke-linecap="round"/></svg>'
+  download:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v12m0 0 4-4m-4 4-4-4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" stroke-linecap="round"/></svg>',
+  flashlight:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6c0 2-2 2-2 4a2 2 0 0 1-4 0c0-2-2-2-2-4V2h8z"/><path d="M6 6h12"/><path d="M12 12v10"/></svg>'
 };
 var state={
   theme:document.documentElement.dataset.theme==="dark"?"dark":"light",
@@ -1415,11 +1422,12 @@ function openScanner(purpose){
   state.scanPurpose=purpose;
   var root=document.getElementById("scanner-root");
   var isLink=purpose&&purpose.kind==="link";
-  root.innerHTML='<div class="scanner" role="dialog" aria-label="Ler código de barras"><div class="scanner-top"><div><p>'+(isLink?"Leia o código para vincular":"Bip contínuo — aponte para o código")+'</p><p class="scanner-count" id="scanner-count"></p></div><button type="button" class="scanner-close" id="scanner-close" aria-label="Fechar câmera">×</button></div><div class="scanner-view"><video id="scanner-video" playsinline muted></video><div class="scanner-frame" id="scanner-frame"><div></div></div><p class="scanner-msg" id="scanner-msg">Abrindo a câmera…</p></div><div class="scanner-bottom"><div id="scanner-result"></div><p class="hint" id="scanner-hint">'+(isLink?"Centralize o código dentro do quadro. A leitura é automática.":"A câmera fica aberta: depois do bip, aponte para o próximo produto.")+'</p><button type="button" class="scanner-cancel" id="scanner-cancel">Fechar câmera</button></div></div>';
+  root.innerHTML='<div class="scanner" role="dialog" aria-label="Ler código de barras"><div class="scanner-top"><div><p>'+(isLink?"Leia o código para vincular":"Bip contínuo — aponte para o código")+'</p><p class="scanner-count" id="scanner-count"></p></div><div class="scanner-actions"><button type="button" class="scanner-flash" id="scanner-flash" aria-label="Ligar lanterna (flash)" aria-pressed="false" title="Lanterna (flash)">'+ICONS.flashlight+'</button><button type="button" class="scanner-close" id="scanner-close" aria-label="Fechar câmera">×</button></div></div><div class="scanner-view"><video id="scanner-video" playsinline muted></video><div class="scanner-frame" id="scanner-frame"><div></div></div><p class="scanner-msg" id="scanner-msg" role="status" aria-live="polite">Abrindo a câmera…</p></div><div class="scanner-bottom"><div id="scanner-result"></div><p class="hint" id="scanner-hint">'+(isLink?"Centralize o código dentro do quadro. A leitura é automática.":"A câmera fica aberta: depois do bip, aponte para o próximo produto.")+'</p><button type="button" class="scanner-cancel" id="scanner-cancel">Fechar câmera</button></div></div>';
   var video=document.getElementById("scanner-video");
   var msg=document.getElementById("scanner-msg");
   var hint=document.getElementById("scanner-hint");
-  var st={cancelled:false,timer:null,stream:null,stopZxing:null,done:false,lastCode:null,lastAt:0,pauseUntil:0,count:0};
+  var st={cancelled:false,timer:null,stream:null,stopZxing:null,done:false,lastCode:null,lastAt:0,pauseUntil:0,count:0,torchOn:false,torchBusy:false};
+  var flashBtn=document.getElementById("scanner-flash");
   scannerState=st;
   function showResult(code,found){
     var s=sheet(),box=document.getElementById("scanner-result");
@@ -1480,7 +1488,68 @@ function openScanner(purpose){
     if(st.cancelled)return;
     if(msg)msg.textContent="";
     if(hint){hint.className="alert";hint.textContent="Não consegui abrir a câmera. Confira a permissão da câmera ou use a opção de ler de uma foto / digitar o código.";}
+    if(flashBtn){flashBtn.disabled=true;flashBtn.classList.add("is-unsupported");}
   }
+  /* Lanterna (flash): liga/desliga o torch da trilha de video atual,
+     tanto no leitor nativo quanto no ZXing. Se o aparelho ou o navegador
+     nao permitir, avisa na tela e o leitor segue funcionando. */
+  function videoTrack(){
+    var stream=video.srcObject||st.stream;
+    if(!stream||!stream.getVideoTracks)return null;
+    var tracks=stream.getVideoTracks();
+    return tracks&&tracks[0]?tracks[0]:null;
+  }
+  function torchSupported(track){
+    if(!track||!track.applyConstraints)return false;
+    if(track.getCapabilities){
+      try{return !!((track.getCapabilities()||{}).torch);}catch(e){return false;}
+    }
+    return null; /* sem como conferir antes: tenta e trata o erro */
+  }
+  function setFlashUi(){
+    if(!flashBtn)return;
+    flashBtn.setAttribute("aria-pressed",st.torchOn?"true":"false");
+    flashBtn.setAttribute("aria-label",st.torchOn?"Desligar lanterna (flash)":"Ligar lanterna (flash)");
+  }
+  function refreshFlashSupport(){
+    if(flashBtn)flashBtn.classList.toggle("is-unsupported",torchSupported(videoTrack())===false);
+  }
+  function toggleFlash(){
+    if(st.cancelled||st.torchBusy)return;
+    var track=videoTrack();
+    if(!track){
+      if(msg)msg.textContent="A câmera ainda está abrindo. Toque na lanterna de novo em instantes.";
+      return;
+    }
+    if(torchSupported(track)===false){
+      if(flashBtn)flashBtn.classList.add("is-unsupported");
+      if(msg)msg.textContent="Este aparelho ou navegador não permite ligar a lanterna por aqui. O leitor continua funcionando sem o flash.";
+      return;
+    }
+    var next=!st.torchOn;
+    st.torchBusy=true;
+    if(flashBtn)flashBtn.disabled=true;
+    var applied;
+    try{applied=track.applyConstraints({advanced:[{torch:next}]});}
+    catch(e){applied=Promise.reject(e);}
+    Promise.resolve(applied).then(function(){
+      if(st.cancelled)return;
+      st.torchOn=next;
+      setFlashUi();
+      if(msg)msg.textContent=next?"Lanterna ligada. Toque de novo para desligar.":"";
+      if(next)setTimeout(function(){if(!st.cancelled&&st.torchOn&&msg&&msg.textContent.indexOf("Lanterna ligada")===0)msg.textContent="";},3000);
+    }).catch(function(){
+      if(st.cancelled)return;
+      if(next&&flashBtn)flashBtn.classList.add("is-unsupported");
+      if(msg)msg.textContent=next
+        ?"Não consegui ligar a lanterna neste aparelho. O leitor continua funcionando sem o flash."
+        :"Não consegui desligar a lanterna por aqui. Ela apaga ao fechar a câmera.";
+    }).then(function(){
+      st.torchBusy=false;
+      if(flashBtn&&!st.cancelled)flashBtn.disabled=false;
+    });
+  }
+  if(flashBtn)flashBtn.addEventListener("click",toggleFlash);
   document.getElementById("scanner-close").addEventListener("click",closeScanner);
   document.getElementById("scanner-cancel").addEventListener("click",closeScanner);
   var FORMATS=["ean_13","ean_8","upc_a","upc_e","code_128","code_39","itf","qr_code"];
@@ -1492,6 +1561,7 @@ function openScanner(purpose){
     }).then(function(controls){
       st.stopZxing=function(){controls.stop();};
       if(st.cancelled){controls.stop();return;}
+      refreshFlashSupport();
       if(msg)msg.textContent="";
     });
   }
@@ -1503,6 +1573,7 @@ function openScanner(purpose){
       return navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false}).then(function(stream){
         st.stream=stream;
         if(st.cancelled){stream.getTracks().forEach(function(t){t.stop();});return;}
+        refreshFlashSupport();
         video.srcObject=stream;
         return video.play().then(function(){
           if(msg)msg.textContent="";
