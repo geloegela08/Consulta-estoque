@@ -40,6 +40,7 @@ main{width:100%;max-width:680px;margin:0 auto;padding:0 16px 40px}
 .pill{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:9px 14px;font-size:14px;font-weight:700}
 .pill svg{width:18px;height:18px;flex:none}
 .pill[aria-pressed="false"]{opacity:.75}
+.store-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}.store-tab{background:var(--surface);color:var(--dim);border:2px solid var(--border);border-radius:16px;padding:12px 10px;font-weight:800;font-size:15px;line-height:1.2;box-shadow:var(--shadow)}.store-tab[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.store-tab small{display:block;font-size:12px;font-weight:700;opacity:.85;margin-top:2px}
 .notice{margin-top:16px;border-radius:14px;padding:12px 16px;font-size:14px;font-weight:600;line-height:1.45}
 .notice.ok{background:var(--ok-bg);color:var(--ok)}
 .notice.error{background:var(--bad-bg);color:var(--bad)}
@@ -924,6 +925,23 @@ var DB_NAME="consulta-estoque",STORE_NAME="dados",WORKBOOK_KEY="planilha";
 var THEME_KEY="consulta-estoque-tema",MAPPING_LS_KEY="consulta-estoque:mapping";
 var RECENTS_LS_KEY="consulta-estoque:recents",BINDINGS_LS_KEY="consulta-estoque:vinculos";
 var FAVORITES_LS_KEY="consulta-estoque:favoritos",SOUND_LS_KEY="consulta-estoque:som";
+/* Abas por loja: cada loja tem lista, favoritos, recentes, vínculos,
+   ajuste de colunas e fotos próprios neste aparelho, sem misturar.
+   A Loja 08 usa as chaves antigas, então a lista e os dados que já
+   estavam guardados continuam valendo nela. */
+var STORES=[
+  {id:"loja08",label:"Loja 08"},
+  {id:"ideal-villanova",label:"Ideal Villanova"},
+  {id:"machado-de-assis",label:"Machado de Assis"},
+  {id:"central-parque",label:"Central Parque"}
+];
+var CURRENT_STORE_LS_KEY="consulta-estoque:loja-atual";
+var currentStoreId="loja08";
+function validStoreId(id){return STORES.some(function(st){return st.id===id;})?id:"loja08";}
+function storeLabel(id){var found=STORES.filter(function(st){return st.id===id;})[0];return found?found.label:"Loja 08";}
+function storeSuffix(id){id=validStoreId(id||currentStoreId);return id==="loja08"?"":":"+id;}
+function workbookKey(id){return WORKBOOK_KEY+storeSuffix(id);}
+function storeLsKey(base,id){return base+storeSuffix(id);}
 function openDb(){
   return new Promise(function(resolve,reject){
     if(typeof indexedDB==="undefined"){reject(new Error("sem IndexedDB"));return;}
@@ -944,18 +962,19 @@ function idb(mode,run){
     });
   });
 }
-function saveWorkbook(data){return idb("readwrite",function(s){return s.put(data,WORKBOOK_KEY);}).then(function(){return true;}).catch(function(){return false;});}
-function loadWorkbook(){return idb("readonly",function(s){return s.get(WORKBOOK_KEY);}).then(function(d){return d||null;}).catch(function(){return null;});}
-function clearWorkbook(){return idb("readwrite",function(s){return s.delete(WORKBOOK_KEY);}).catch(function(){});}
+function saveWorkbook(data,storeId){var key=workbookKey(storeId);return idb("readwrite",function(s){return s.put(data,key);}).then(function(){return true;}).catch(function(){return false;});}
+function loadWorkbook(storeId){var key=workbookKey(storeId);return idb("readonly",function(s){return s.get(key);}).then(function(d){return d||null;}).catch(function(){return null;});}
+function clearWorkbook(storeId){var key=workbookKey(storeId);return idb("readwrite",function(s){return s.delete(key);}).catch(function(){});}
 function lsGet(key){try{return localStorage.getItem(key);}catch(e){return null;}}
 function lsSet(key,value){try{localStorage.setItem(key,value);return true;}catch(e){return false;}}
-function loadMappingPreference(){try{var raw=lsGet(MAPPING_LS_KEY);return raw?JSON.parse(raw):null;}catch(e){return null;}}
-function saveMappingPreference(m){lsSet(MAPPING_LS_KEY,JSON.stringify(m));}
-function loadRecents(){try{var raw=lsGet(RECENTS_LS_KEY);var v=raw?JSON.parse(raw):[];return Array.isArray(v)?v:[];}catch(e){return [];}}
-function saveRecents(r){lsSet(RECENTS_LS_KEY,JSON.stringify(r.slice(0,8)));}
-function loadBindings(){
+currentStoreId=validStoreId(lsGet(CURRENT_STORE_LS_KEY));
+function loadMappingPreference(storeId){try{var raw=lsGet(storeLsKey(MAPPING_LS_KEY,storeId));return raw?JSON.parse(raw):null;}catch(e){return null;}}
+function saveMappingPreference(m,storeId){lsSet(storeLsKey(MAPPING_LS_KEY,storeId),JSON.stringify(m));}
+function loadRecents(storeId){try{var raw=lsGet(storeLsKey(RECENTS_LS_KEY,storeId));var v=raw?JSON.parse(raw):[];return Array.isArray(v)?v:[];}catch(e){return [];}}
+function saveRecents(r,storeId){lsSet(storeLsKey(RECENTS_LS_KEY,storeId),JSON.stringify(r.slice(0,8)));}
+function loadBindings(storeId){
   try{
-    var raw=lsGet(BINDINGS_LS_KEY);if(!raw)return [];
+    var raw=lsGet(storeLsKey(BINDINGS_LS_KEY,storeId));if(!raw)return [];
     var parsed=JSON.parse(raw);if(!Array.isArray(parsed))return [];
     return mergeBindings(parsed.filter(function(item){
       return item&&typeof item==="object"&&typeof item.barcode==="string"&&typeof item.description==="string";
@@ -964,16 +983,16 @@ function loadBindings(){
     });
   }catch(e){return [];}
 }
-function saveBindings(b){return lsSet(BINDINGS_LS_KEY,JSON.stringify(b));}
-function loadFavorites(){
+function saveBindings(b,storeId){return lsSet(storeLsKey(BINDINGS_LS_KEY,storeId),JSON.stringify(b));}
+function loadFavorites(storeId){
   try{
-    var raw=lsGet(FAVORITES_LS_KEY);if(!raw)return [];
+    var raw=lsGet(storeLsKey(FAVORITES_LS_KEY,storeId));if(!raw)return [];
     var parsed=JSON.parse(raw);if(!Array.isArray(parsed))return [];
     return parsed.filter(function(f){return f&&typeof f==="object"&&typeof f.description==="string";})
       .map(function(f){return {code:typeof f.code==="string"?f.code:"",description:f.description,at:typeof f.at==="number"?f.at:0};});
   }catch(e){return [];}
 }
-function saveFavorites(f){lsSet(FAVORITES_LS_KEY,JSON.stringify(f.slice(0,60)));}
+function saveFavorites(f,storeId){lsSet(storeLsKey(FAVORITES_LS_KEY,storeId),JSON.stringify(f.slice(0,60)));}
 
 /* ===== Foto manual do produto =====
    Sem busca automática na internet: a foto de cada item é adicionada
@@ -983,6 +1002,7 @@ function saveFavorites(f){lsSet(FAVORITES_LS_KEY,JSON.stringify(f.slice(0,60)));
    ícone padrão. As fotos guardadas automaticamente pela versão anterior
    (chaves "foto:") são apagadas/ignoradas; as manuais usam "foto-manual:". */
 var IMAGE_PREFIX="foto-manual:";
+function imagePrefix(){return IMAGE_PREFIX+(currentStoreId==="loja08"?"":currentStoreId+":");}
 var OLD_IMAGE_PREFIX="foto:";
 var imageMemory={};
 var imageObserver=null;
@@ -1188,7 +1208,7 @@ function loadManualPhoto(key,codes,description){
     }
     return true;
   });
-  return idbGetMany(aliases.map(function(alias){return IMAGE_PREFIX+alias;}))
+  return idbGetMany(aliases.map(function(alias){return imagePrefix()+alias;}))
     .then(function(records){
       for(var i=0;i<records.length;i++){
         var record=records[i];
@@ -1354,9 +1374,9 @@ function saveManualPhoto(target,dataUrl){
     codes:manualPhotoCodes(target.codes),aliases:aliases,at:Date.now()
   };
   return idbTransaction("readwrite",function(store){
-    aliases.forEach(function(alias){store.put(record,IMAGE_PREFIX+alias);});
+    aliases.forEach(function(alias){store.put(record,imagePrefix()+alias);});
     oldAliases.forEach(function(alias){
-      if(aliases.indexOf(alias)<0)store.delete(IMAGE_PREFIX+alias);
+      if(aliases.indexOf(alias)<0)store.delete(imagePrefix()+alias);
     });
   }).then(function(){
     forgetCachedPhotos(oldAliases.concat(aliases),target.key);
@@ -1373,7 +1393,7 @@ function removeManualPhoto(target){
   var oldAliases=oldEntry&&Array.isArray(oldEntry.aliases)?oldEntry.aliases:[];
   var all=aliases.concat(oldAliases.filter(function(alias){return aliases.indexOf(alias)<0;}));
   return idbTransaction("readwrite",function(store){
-    all.forEach(function(alias){store.delete(IMAGE_PREFIX+alias);});
+    all.forEach(function(alias){store.delete(imagePrefix()+alias);});
   }).then(function(){
     forgetCachedPhotos(all,target.key);
     imageMemory[target.key]={status:"none",aliases:aliases,at:Date.now()};
@@ -1463,6 +1483,7 @@ var ICONS={
   bottle:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4"/><path d="M10.5 2v3.2c0 .6-.2 1.1-.6 1.5C9 7.6 8.5 8.7 8.5 10v10a2 2 0 0 0 2 2h3a2 2 0 0 0 2-2V10c0-1.3-.5-2.4-1.4-3.3-.4-.4-.6-.9-.6-1.5V2"/><path d="M8.5 13h7"/></svg>'
 };
 var state={
+  storeId:currentStoreId,
   theme:document.documentElement.dataset.theme==="dark"?"dark":"light",
   workbook:null,restoring:true,mapping:Object.assign({},EMPTY_MAPPING),showMapping:false,
   query:"",selectedRow:null,matchRows:null,notFoundCode:null,
@@ -1659,14 +1680,21 @@ function render(){
   html+='<button type="button" class="pill" data-action="sound" aria-pressed="'+state.soundOn+'" aria-label="'+(state.soundOn?"Desligar o som dos bips":"Ligar o som dos bips")+'">'+(state.soundOn?ICONS.sound+"Som ligado":ICONS.mute+"Som desligado")+"</button>";
   html+='<button type="button" class="pill" data-action="theme" aria-pressed="'+(state.theme==="dark")+'" aria-label="'+(state.theme==="dark"?"Alternar para tema claro":"Alternar para tema escuro")+'">'+(state.theme==="dark"?ICONS.sun+"Claro":ICONS.moon+"Escuro")+"</button>";
   html+="</div></header>";
+  html+='<nav class="store-tabs" role="tablist" aria-label="Loja">';
+  STORES.forEach(function(st){
+    var active=st.id===state.storeId;
+    html+='<button type="button" class="store-tab" role="tab" aria-selected="'+active+'" data-action="store" data-store="'+st.id+'">'+esc(st.label)+"<small>"+(active?"loja atual":"trocar de loja")+"</small></button>";
+  });
+  html+="</nav>";
   if(state.notice)html+='<p class="notice '+state.notice.kind+'" role="status">'+esc(state.notice.text)+"</p>";
   if(state.restoring){
     html+='<p class="loading">Carregando…</p>';
   }else if(!state.workbook||!s){
     html+='<section class="card hero"><div class="big-icon">'+ICONS.snow+"</div>";
     html+="<h1>Consultar estoque pelo código de barras</h1>";
+    html+="<p><strong>"+esc(storeLabel(state.storeId))+"</strong> — esta loja ainda não tem lista carregada neste aparelho.</p>";
     html+="<p>Carregue a planilha de estoque ou a lista em PDF e leia o código do produto com a câmera para ver a quantidade na hora.</p>";
-    html+='<button type="button" class="btn btn-accent" data-action="load"'+(state.loadingFile?" disabled":"")+">"+ICONS.upload+(state.loadingFile?"Lendo a lista…":"Carregar planilha ou PDF")+"</button>";
+    html+='<button type="button" class="btn btn-accent" data-action="load"'+(state.loadingFile?" disabled":"")+">"+ICONS.upload+(state.loadingFile?"Lendo a lista…":"Carregar planilha ou PDF — "+esc(storeLabel(state.storeId)))+"</button>";
     html+='<p class="small">Aceita Excel (.xlsx, .xls), CSV e PDF — a Sugestão de Envio e a listagem de estoque atual, com quantidade e preço de venda, que o app lê e organiza em itens. A lista fica guardada neste aparelho: depois de carregar, a consulta funciona <strong>sem internet</strong>. Carregue de novo quando quiser os números atualizados. Depois, abra um item e toque em “Adicionar foto” para fotografar ou escolher uma foto da galeria: ela fica guardada neste aparelho e aparece offline.</p>';
     if(state.bindings.length>0)html+='<p class="small">'+state.bindings.length.toLocaleString("pt-BR")+" código(s) vinculado(s) por você continuam guardados e voltam a valer quando uma lista for carregada.</p>";
     html+="</section>";
@@ -1686,7 +1714,7 @@ function renderLoaded(s){
   var zeroCount=null,negCount=null;
   if(mapping.stock>=0){zeroCount=0;negCount=0;s.rows.forEach(function(_,i){var st=stockOf(s,mapping,i);if(st===0)zeroCount++;else if(st!==null&&st<0)negCount++;});}
   var html='<section class="card strip">';
-  html+='<div class="title">'+esc(wb.title||wb.fileName)+"</div>";
+  html+='<div class="title">'+esc(storeLabel(state.storeId))+" · "+esc(wb.title||wb.fileName)+"</div>";
   if(wb.title)html+='<div class="sub">'+esc(wb.fileName)+(wb.subtitle?" · "+esc(wb.subtitle):"")+"</div>";
   html+='<div class="meta">Carregada em '+esc(loadedLabel)+" · "+s.rows.length.toLocaleString("pt-BR")+" produtos";
   html+="</div>";
@@ -1698,7 +1726,7 @@ function renderLoaded(s){
     html+="</div>";
   }
   if(state.confirmingClear){
-    html+='<div class="confirm"><p>Limpar a lista carregada deste aparelho? Para consultar de novo, é só carregar a planilha outra vez.'+(state.bindings.length>0?" Os códigos que você vinculou continuam guardados.":"")+" As fotos que você adicionou aos produtos também continuam neste aparelho.</p>";
+    html+='<div class="confirm"><p>Limpar a lista da '+esc(storeLabel(state.storeId))+' deste aparelho? As listas das outras lojas não são apagadas. Para consultar de novo, é só carregar a planilha outra vez.'+(state.bindings.length>0?" Os códigos que você vinculou continuam guardados.":"")+" As fotos que você adicionou aos produtos também continuam neste aparelho.</p>";
     html+='<div class="row2"><button type="button" class="btn-danger" data-action="clear-confirm">'+ICONS.trash+'Sim, limpar</button><button type="button" class="cancel" data-action="clear-cancel">Cancelar</button></div></div>';
   }else{
     html+='<div class="row2"><button type="button" class="btn-soft" data-action="load"'+(state.loadingFile?" disabled":"")+">"+(state.loadingFile?"Lendo…":"Trocar lista")+'</button>';
@@ -1922,12 +1950,12 @@ function renderNotFound(s){
   html+="</section>";
   return html;
 }
-function mappingForSheet(wb){
+function mappingForSheet(wb,storeId){
   var s=wb.sheets[wb.activeSheet]||wb.sheets[0];
   if(!s)return Object.assign({},EMPTY_MAPPING);
   var suggested=wb.suggestedMapping;
   if(suggested&&[suggested.barcode,suggested.code,suggested.description,suggested.stock,suggested.price].every(function(idx){return idx<s.headers.length;})&&(suggested.code>=0||suggested.barcode>=0))return suggested;
-  var pref=loadMappingPreference();
+  var pref=loadMappingPreference(storeId);
   return (pref?mappingFromNames(s,pref):null)||detectMapping(s);
 }
 function persistBindings(next){
@@ -2004,26 +2032,32 @@ function linkBarcodeToRow(rowIdx,rawCode){
 }
 function handleFile(file){
   if(!file)return;
+  var fileStoreId=state.storeId;
   state.loadingFile=true;state.notice=null;render();
   file.arrayBuffer().then(function(buffer){
     return parseSpreadsheetBuffer(buffer,file.name,file.type);
   }).then(function(wb){
+    if(fileStoreId!==state.storeId){
+      return saveWorkbook(wb,fileStoreId).then(function(){
+        setNotice("ok","Lista guardada para "+storeLabel(fileStoreId)+". Toque na aba dessa loja para consultar.");
+      });
+    }
     state.workbook=wb;
-    state.mapping=mappingForSheet(wb);
+    state.mapping=mappingForSheet(wb,fileStoreId);
     var s=sheet();
-    if(s)saveMappingPreference(mappingToNames(s,state.mapping));
+    if(s)saveMappingPreference(mappingToNames(s,state.mapping),fileStoreId);
     state.query="";state.selectedRow=null;state.matchRows=null;state.notFoundCode=null;
     state.linkQuery="";state.confirmLinkRow=null;state.filter="todos";
     state.confirmingClear=false;state.confirmingClearBindings=false;
     state.visibleCount=PAGE_SIZE;state.showMapping=state.mapping.stock<0;
-    return saveWorkbook(wb).then(function(saved){
+    return saveWorkbook(wb,fileStoreId).then(function(saved){
       var total=s?s.rows.length:0;
       var applied=s?countAppliedBindings(s,state.mapping,state.bindings):0;
       var appliedText=applied>0?" "+applied.toLocaleString("pt-BR")+" código(s) vinculado(s) por você já vale(m) nesta lista.":"";
       var savedText=saved?" Ela ficou guardada neste aparelho e a consulta funciona sem internet.":" A consulta funciona sem internet enquanto esta tela estiver aberta.";
       setNotice("ok",(wb.sourceKind==="pdf"
         ?"Lista em PDF carregada e organizada: "+total.toLocaleString("pt-BR")+" itens. Busque bipando o código, digitando o código ou pelo nome."
-        :"Planilha carregada: "+total.toLocaleString("pt-BR")+" produtos.")+savedText+appliedText);
+        :"Planilha carregada para "+storeLabel(fileStoreId)+": "+total.toLocaleString("pt-BR")+" produtos.")+savedText+appliedText);
     });
   }).catch(function(error){
     setNotice("error",error&&error.message?error.message:"Não consegui ler esse arquivo. Confira se é uma planilha Excel (.xlsx), CSV ou a lista em PDF.");
@@ -2219,6 +2253,31 @@ function openScanner(purpose){
   var start=Ctor?startNative(Ctor).catch(function(){if(!st.cancelled)return startZxing();}):startZxing();
   start.catch(fail);
 }
+function switchStore(storeId){
+  storeId=validStoreId(storeId);
+  if(storeId===state.storeId||state.loadingFile)return;
+  stopVoiceSearch(true);
+  if(scannerState)closeScanner();
+  currentStoreId=storeId;state.storeId=storeId;
+  lsSet(CURRENT_STORE_LS_KEY,storeId);
+  imageMemory={};pendingManualPhoto=null;resetPhotoUi();
+  state.workbook=null;state.mapping=Object.assign({},EMPTY_MAPPING);state.showMapping=false;
+  state.query="";state.selectedRow=null;state.matchRows=null;state.notFoundCode=null;
+  state.linkQuery="";state.confirmLinkRow=null;state.confirmingClearBindings=false;
+  state.filter="todos";state.confirmingClear=false;state.visibleCount=PAGE_SIZE;
+  state.bindings=loadBindings(storeId);state.recents=loadRecents(storeId);state.favorites=loadFavorites(storeId);
+  state.restoring=true;state.notice=null;render();scrollTop();
+  loadWorkbook(storeId).then(function(stored){
+    if(state.storeId!==storeId)return;
+    if(stored&&stored.sheets&&stored.sheets.length){
+      state.workbook=stored;
+      state.mapping=mappingForSheet(stored,storeId);
+    }
+  }).then(function(){
+    if(state.storeId!==storeId)return;
+    state.restoring=false;render();
+  });
+}
 function toggleTheme(){
   state.theme=state.theme==="dark"?"light":"dark";
   document.documentElement.dataset.theme=state.theme;
@@ -2229,7 +2288,8 @@ appEl.addEventListener("click",function(event){
   var btn=event.target.closest("[data-action]");
   if(!btn)return;
   var action=btn.getAttribute("data-action");
-  if(action==="theme")toggleTheme();
+  if(action==="store")switchStore(btn.getAttribute("data-store"));
+  else if(action==="theme")toggleTheme();
   else if(action==="sound"){
     state.soundOn=!state.soundOn;
     lsSet(SOUND_LS_KEY,state.soundOn?"on":"off");
@@ -2274,8 +2334,8 @@ appEl.addEventListener("click",function(event){
       state.workbook=null;state.mapping=Object.assign({},EMPTY_MAPPING);state.query="";
       state.selectedRow=null;state.matchRows=null;state.notFoundCode=null;state.linkQuery="";
       state.confirmLinkRow=null;state.showMapping=false;state.confirmingClear=false;
-      state.filter="todos";state.visibleCount=PAGE_SIZE;state.recents=[];saveRecents([]);
-      setNotice("ok","Lista limpa deste aparelho. Carregue uma planilha para consultar de novo."+(state.bindings.length>0?" Os "+state.bindings.length.toLocaleString("pt-BR")+" código(s) vinculado(s) continuam guardados e voltam a valer na próxima lista.":"")+(state.favorites.length>0?" Os favoritos também continuam guardados.":""));
+      state.filter="todos";state.visibleCount=PAGE_SIZE;state.recents=[];saveRecents([],state.storeId);
+      setNotice("ok","Lista da "+storeLabel(state.storeId)+" limpa deste aparelho. As outras lojas continuam guardadas. Carregue uma planilha para consultar de novo."+(state.bindings.length>0?" Os "+state.bindings.length.toLocaleString("pt-BR")+" código(s) vinculado(s) continuam guardados e voltam a valer na próxima lista.":"")+(state.favorites.length>0?" Os favoritos também continuam guardados.":""));
       render();scrollTop();
     });
   }
@@ -2342,19 +2402,19 @@ appEl.addEventListener("change",function(event){
   var s=sheet();if(!s||!state.workbook)return;
   if(event.target.id==="sheet-select"){
     state.workbook=Object.assign({},state.workbook,{activeSheet:Number(event.target.value)});
-    state.mapping=mappingForSheet(state.workbook);
+    state.mapping=mappingForSheet(state.workbook,state.storeId);
     state.selectedRow=null;state.matchRows=null;state.notFoundCode=null;state.linkQuery="";
     state.confirmLinkRow=null;state.visibleCount=PAGE_SIZE;
-    saveWorkbook(state.workbook);render();return;
+    saveWorkbook(state.workbook,state.storeId);render();return;
   }
   var field=event.target.getAttribute&&event.target.getAttribute("data-mapping");
   if(field){
     state.mapping=Object.assign({},state.mapping);
     state.mapping[field]=Number(event.target.value);
-    saveMappingPreference(mappingToNames(s,state.mapping));
+    saveMappingPreference(mappingToNames(s,state.mapping),state.storeId);
     if(state.workbook.suggestedMapping){
       state.workbook=Object.assign({},state.workbook,{suggestedMapping:state.mapping});
-      saveWorkbook(state.workbook);
+      saveWorkbook(state.workbook,state.storeId);
     }
     render();
   }
@@ -2401,10 +2461,10 @@ window.addEventListener("appinstalled",function(){
 });
 render();
 cleanupAutomaticPhotos();
-loadWorkbook().then(function(stored){
+loadWorkbook(state.storeId).then(function(stored){
   if(stored&&stored.sheets&&stored.sheets.length){
     state.workbook=stored;
-    state.mapping=mappingForSheet(stored);
+    state.mapping=mappingForSheet(stored,state.storeId);
   }
 }).then(function(){
   state.restoring=false;render();
