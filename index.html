@@ -91,6 +91,13 @@ main{width:100%;max-width:680px;margin:0 auto;padding:0 16px 40px}
 .search{display:flex;gap:8px;margin-top:16px}
 .search input{flex:1;min-width:0;border:1px solid var(--border);border-radius:16px;background:var(--surface);padding:13px 16px;font-size:16px}
 .search button{flex:none;border-radius:16px;background:var(--accent);color:var(--on-accent);padding:13px 20px;font-size:16px;font-weight:800}
+.search .voice-btn{width:52px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--surface);color:var(--accent);box-shadow:var(--shadow)}
+.search .voice-btn svg{width:24px;height:24px;flex:none}
+.search .voice-btn.is-listening{background:var(--bad-bg);color:var(--bad);outline:3px solid var(--amber);outline-offset:1px;animation:photo-pulse 1.2s ease-in-out infinite}
+.voice-msg{margin:10px 0 0;border-radius:14px;padding:11px 14px;font-size:14px;font-weight:700;line-height:1.45;background:var(--surface);color:var(--dim);box-shadow:var(--shadow)}
+.voice-msg.listening{background:var(--warn-bg);color:var(--warn)}
+.voice-msg.ok{background:var(--ok-bg);color:var(--ok)}
+.voice-msg.error{background:var(--bad-bg);color:var(--bad)}
 .detail{margin-top:16px;padding:24px}
 .back{color:var(--accent);font-size:14px;font-weight:700;padding:8px 2px}
 :root[data-theme="dark"] .back{color:#7db3e8}
@@ -209,6 +216,20 @@ main{width:100%;max-width:680px;margin:0 auto;padding:0 16px 40px}
 .detail-title{min-width:0;flex:1}
 .detail-title h2{margin-top:2px}
 .photo-note{font-size:12px;color:var(--dim);margin:8px 0 0;line-height:1.45}
+.photo-controls{margin-top:14px}
+.photo-actions{display:flex;flex-wrap:wrap;gap:8px}
+.photo-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:999px;padding:10px 16px;font-size:14px;font-weight:800;background:var(--surface-alt);color:var(--text)}
+.photo-btn svg{width:18px;height:18px;flex:none}
+.photo-btn.primary{background:var(--accent);color:var(--on-accent)}
+.photo-btn.danger{background:var(--bad-bg);color:var(--bad)}
+.photo-menu{margin-top:10px;background:var(--bg);border:1px solid var(--border);border-radius:16px;padding:12px}
+.photo-menu p{margin:0;font-size:14px;color:var(--dim);line-height:1.5}
+.photo-menu .row2{margin-top:10px}
+.photo-menu .photo-btn{flex:1;border-radius:12px;padding:12px 10px}
+.photo-menu .cancel{width:100%;margin-top:8px;border-radius:12px;background:var(--surface);color:var(--text);padding:11px 12px;font-size:14px;font-weight:800}
+.photo-confirm{margin-top:10px;background:var(--bad-bg);border-radius:16px;padding:12px}
+.photo-confirm p{margin:0;font-size:14px;font-weight:700;color:var(--bad);line-height:1.5}
+.photo-confirm .row2{margin-top:10px}
 .thumb{flex:none;width:48px;height:48px;border-radius:12px;background:#fff;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--dim)}
 .thumb img{width:100%;height:100%;object-fit:contain;padding:3px}
 .thumb svg{width:24px;height:24px;opacity:.5}
@@ -219,13 +240,14 @@ main{width:100%;max-width:680px;margin:0 auto;padding:0 16px 40px}
 .sr-col{min-width:0;flex:1}
 .is-loading{animation:photo-pulse 1.2s ease-in-out infinite}
 @keyframes photo-pulse{50%{opacity:.45}}
-@media (prefers-reduced-motion:reduce){.is-loading{animation:none}}
+@media (prefers-reduced-motion:reduce){.is-loading,.search .voice-btn.is-listening{animation:none}}
 @media (max-width:420px){.qty{font-size:52px}.hero{padding:32px 18px}.detail{padding:20px 16px}.product-photo{width:104px;height:104px}.detail-main{gap:12px}}
 </style>
 </head>
 <body>
 <input id="file-input" type="file" hidden aria-label="Escolher planilha ou lista em PDF" accept=".xlsx,.xls,.csv,.txt,.ods,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
-<input id="photo-input" type="file" hidden aria-label="Fotografar código de barras" accept="image/*" capture="environment">
+<input id="product-photo-camera-input" type="file" hidden aria-label="Tirar foto do produto" accept="image/*" capture="environment">
+<input id="product-photo-gallery-input" type="file" hidden aria-label="Escolher foto do produto da galeria" accept="image/*">
 <main id="app"></main>
 <div id="scanner-root"></div>
 <script>/* SheetJS (xlsx) — biblioteca embutida para leitura offline de planilhas. Licença Apache-2.0. */
@@ -952,58 +974,65 @@ function loadFavorites(){
 }
 function saveFavorites(f){lsSet(FAVORITES_LS_KEY,JSON.stringify(f.slice(0,60)));}
 
-/* ===== Foto do produto =====
-   Com internet, busca a foto pelo código de barras na Open Food Facts
-   (refrigerantes, cervejas e comida em geral) e, para o que não é
-   comida/bebida, na Open Products Facts. Se o código não estiver lá,
-   tenta pelo nome com conferência rígida, para não mostrar foto de
-   outro produto. A foto achada fica guardada neste aparelho
-   (IndexedDB) e abre offline depois. A consulta nunca espera a foto:
-   quantidade e preço aparecem na hora e a foto entra quando chegar.
-   Sem foto ou sem internet, fica o ícone de garrafa. */
-var IMAGE_PREFIX="foto:";
-var IMAGE_NONE_TTL=30*24*60*60*1000;
+/* ===== Foto manual do produto =====
+   Sem busca automática na internet: a foto de cada item é adicionada
+   manualmente (câmera ou galeria), fica guardada neste aparelho
+   (IndexedDB) e aparece offline na tela do item, no bip contínuo e nas
+   miniaturas das listas, favoritos e recentes. Item sem foto mostra o
+   ícone padrão. As fotos guardadas automaticamente pela versão anterior
+   (chaves "foto:") são apagadas/ignoradas; as manuais usam "foto-manual:". */
+var IMAGE_PREFIX="foto-manual:";
+var OLD_IMAGE_PREFIX="foto:";
 var imageMemory={};
-var imageQueue=[];
-var imageActive=0;
 var imageObserver=null;
-var imagePendingFull={};
-function gtinOk(code){
-  if(!/^\d+$/.test(code))return false;
-  var sum=0;
-  for(var i=0;i<code.length-1;i++){
-    sum+=Number(code.charAt(code.length-2-i))*(i%2===0?3:1);
-  }
-  return (10-(sum%10))%10===Number(code.charAt(code.length-1));
+var pendingManualPhoto=null;
+function canonicalDescription(description){
+  return normalizeText(description||"").replace(/\s+/g," ").trim();
 }
-function eanCandidates(codes){
-  var seen={},valid=[],others=[];
+function manualPhotoCodes(codes){
+  var seen={},out=[];
   (codes||[]).forEach(function(raw){
     var code=cleanBarcode(raw||"");
-    if(!(/^\d{8}$/.test(code)||/^\d{12,14}$/.test(code))||seen[code])return;
-    seen[code]=true;
-    if(gtinOk(code))valid.push(code);else others.push(code);
+    if(!code||seen[code])return;
+    seen[code]=true;out.push(code);
   });
-  return valid.concat(others);
+  return out;
+}
+/* A foto é do item: o nome completo é a chave principal (não mistura
+   produtos diferentes que dividem o mesmo código). Também guardamos
+   apelidos pelo código para a foto acompanhar o item se a descrição
+   mudar numa lista nova; o apelido só pelo código é ignorado quando
+   outro produto da lista usa o mesmo código com outro nome. */
+function manualPhotoAliases(codes,description){
+  var desc=canonicalDescription(description);
+  var hasDesc=!!desc&&desc!=="(sem descricao)";
+  var aliases=[];
+  function add(alias){if(alias&&aliases.indexOf(alias)<0)aliases.push(alias);}
+  if(hasDesc)add("nome:"+desc);
+  manualPhotoCodes(codes).forEach(function(code){
+    if(hasDesc)add("codigo:"+code+"|nome:"+desc);
+    add("codigo:"+code);
+  });
+  if(!aliases.length)add("nome:"+desc);
+  return aliases;
 }
 function imageKeyFor(codes,description){
-  var eans=eanCandidates(codes);
-  return eans.length?eans[0]:"nome:"+normalizeText(description||"");
+  return manualPhotoAliases(codes,description)[0];
 }
 function rowImageCodes(s,rowIdx,extra){
   var row=s.rows[rowIdx]||[];
   var codes=[cellToString(row[state.mapping.barcode]),cellToString(row[state.mapping.code])];
   return codes.concat(extra||[]);
 }
+function photoEntryHasPhoto(entry){
+  return !!(entry&&entry.url&&(entry.status==="ok"||entry.status==="error"));
+}
 function photoNoteText(entry){
-  if(!entry)return "";
-  if(entry.status==="ok")return entry.cached?"Foto do produto: Open Food Facts · guardada neste aparelho":"Foto do produto: Open Food Facts";
-  if(entry.status==="loading")return "Buscando a foto do produto…";
-  if(entry.status==="none")return "Sem foto encontrada para este item na fonte pública.";
-  if(entry.status==="error")return navigator.onLine===false
-    ?"Sem foto guardada ainda. Com internet, a foto é buscada e fica guardada neste aparelho."
-    :"Não consegui buscar a foto agora; a consulta segue normal.";
-  return "";
+  if(!entry||entry.status==="loading")return "Procurando a foto guardada neste aparelho…";
+  if(entry.status==="ok")return "Foto adicionada por você · guardada neste aparelho para abrir offline.";
+  if(entry.status==="error"&&entry.url)return "Não consegui abrir a foto guardada. Toque em “Trocar foto” para escolher outra.";
+  if(entry.status==="error")return "Não consegui acessar as fotos guardadas neste aparelho agora. A consulta segue normal.";
+  return "Sem foto ainda. Adicione uma foto deste item para reconhecê-lo nas listas e no bip.";
 }
 function photoBoxHtml(codes,description,className,priority){
   var key=imageKeyFor(codes,description);
@@ -1021,13 +1050,52 @@ function photoNoteHtml(codes,description){
   var key=imageKeyFor(codes,description);
   return '<p class="photo-note" data-img-note="'+esc(key)+'">'+esc(photoNoteText(imageMemory[key]))+"</p>";
 }
+function photoControlsInnerHtml(codes,description){
+  var key=imageKeyFor(codes,description);
+  var entry=imageMemory[key];
+  var hasPhoto=photoEntryHasPhoto(entry);
+  if(state.savingPhoto){
+    return '<div class="photo-actions"><button type="button" class="photo-btn primary" disabled>'+esc(state.photoBusyText||"Guardando foto…")+"</button></div>";
+  }
+  if(!entry||entry.status==="loading"){
+    return '<div class="photo-actions"><button type="button" class="photo-btn" disabled>Procurando foto guardada…</button></div>';
+  }
+  if(state.confirmingRemovePhoto&&hasPhoto){
+    return '<div class="photo-confirm"><p>Remover a foto deste item? Ela sai deste aparelho e o item volta a mostrar o ícone padrão.</p>'
+      +'<div class="row2"><button type="button" class="btn-danger" data-action="product-photo-remove-confirm">'+ICONS.trash+'Sim, remover foto</button>'
+      +'<button type="button" class="cancel" data-action="product-photo-remove-cancel" style="background:var(--surface);color:var(--text)">Cancelar</button></div></div>';
+  }
+  var html='<div class="photo-actions">';
+  if(hasPhoto){
+    html+='<button type="button" class="photo-btn primary" data-action="product-photo-change">'+ICONS.camera+"Trocar foto</button>";
+    html+='<button type="button" class="photo-btn danger" data-action="product-photo-remove">'+ICONS.trash+"Remover foto</button>";
+  }else{
+    html+='<button type="button" class="photo-btn primary" data-action="product-photo-add">'+ICONS.camera+"Adicionar foto</button>";
+  }
+  html+="</div>";
+  if(state.photoMenu){
+    html+='<div class="photo-menu"><p>Escolha como '+(hasPhoto?"trocar":"adicionar")+' a foto deste item. Ela fica guardada neste aparelho e aparece mesmo sem internet.</p>'
+      +'<div class="row2"><button type="button" class="photo-btn primary" data-action="product-photo-camera">'+ICONS.camera+'Tirar foto</button>'
+      +'<button type="button" class="photo-btn" data-action="product-photo-gallery">'+ICONS.image+'Escolher da galeria</button></div>'
+      +'<button type="button" class="cancel" data-action="product-photo-menu-cancel">Cancelar</button></div>';
+  }
+  return html;
+}
+function photoControlsHtml(codes,description){
+  var key=imageKeyFor(codes,description);
+  return '<div class="photo-controls" data-photo-controls="'+esc(key)+'" data-img-codes="'+esc((codes||[]).join(","))+'" data-img-desc="'+esc(description||"")+'">'
+    +photoControlsInnerHtml(codes,description)+"</div>";
+}
 function paintProductPhoto(key){
   var entry=imageMemory[key];
   Array.prototype.forEach.call(document.querySelectorAll("[data-img-key]"),function(node){
     if(node.getAttribute("data-img-key")!==key)return;
     node.classList.toggle("is-loading",!!entry&&entry.status==="loading");
     if(entry&&entry.status==="ok"&&entry.url){
-      if(!node.querySelector("img"))node.innerHTML='<img src="'+esc(entry.url)+'" alt="" onerror="photoImgError(this)">';
+      var img=node.querySelector("img");
+      if(!img||img.getAttribute("src")!==entry.url){
+        node.innerHTML='<img src="'+esc(entry.url)+'" alt="" onerror="photoImgError(this)">';
+      }
     }else if(node.querySelector("img")){
       node.innerHTML=ICONS.bottle;
     }
@@ -1035,279 +1103,125 @@ function paintProductPhoto(key){
   Array.prototype.forEach.call(document.querySelectorAll("[data-img-note]"),function(node){
     if(node.getAttribute("data-img-note")===key)node.textContent=photoNoteText(entry);
   });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-photo-controls]"),function(node){
+    if(node.getAttribute("data-photo-controls")!==key)return;
+    var codes=(node.getAttribute("data-img-codes")||"").split(",").filter(function(c){return c!=="";});
+    node.innerHTML=photoControlsInnerHtml(codes,node.getAttribute("data-img-desc")||"");
+  });
 }
 function photoImgError(img){
   var box=img.parentNode;
   if(!box)return;
   var key=box.getAttribute("data-img-key");
   if(!key)return;
-  imageMemory[key]={status:"error",partial:true,at:Date.now()};
-  idb("readwrite",function(s){return s.delete(IMAGE_PREFIX+key);}).catch(function(){});
+  var entry=imageMemory[key];
+  if(entry)entry.status="error";
   paintProductPhoto(key);
 }
-function fetchWithTimeout(url,ms){
-  if(typeof fetch==="undefined")return Promise.reject(new Error("sem fetch"));
-  if(typeof AbortController==="undefined")return fetch(url);
-  var controller=new AbortController();
-  var timer=setTimeout(function(){controller.abort();},ms||9000);
-  return fetch(url,{signal:controller.signal}).then(function(r){
-    clearTimeout(timer);return r;
-  },function(e){clearTimeout(timer);throw e;});
-}
-function fetchJson(url,ms){
-  return fetchWithTimeout(url,ms).then(function(r){return r.text();}).then(function(text){
-    try{return JSON.parse(text);}
-    catch(e){throw new Error("resposta inesperada da fonte de fotos");}
+function idbTransaction(mode,run){
+  return openDb().then(function(db){
+    return new Promise(function(resolve,reject){
+      var tx=db.transaction(STORE_NAME,mode);
+      tx.oncomplete=function(){db.close();resolve(true);};
+      tx.onerror=function(){db.close();reject(tx.error);};
+      tx.onabort=function(){db.close();reject(tx.error||new Error("transação cancelada"));};
+      try{run(tx.objectStore(STORE_NAME));}
+      catch(e){try{tx.abort();}catch(_){}reject(e);}
+    });
   });
 }
-function productImageUrl(product){
-  if(!product)return "";
-  return product.image_front_url||product.image_url||product.image_front_small_url||"";
-}
-function lookupProductByCode(host,code){
-  var url="https://"+host+"/api/v2/product/"+encodeURIComponent(code)+
-    ".json?fields=code,product_name,brands,quantity,image_front_url,image_url,image_front_small_url";
-  return fetchJson(url,9000).then(function(data){
-    return data&&data.status===1&&data.product?data.product:null;
-  });
-}
-var IMAGE_GENERIC_TOKENS={ref:1,refrigerante:1,cerv:1,cerveja:1,lata:1,lt:1,long:1,neck:1,ln:1,pet:1,ks:1,garrafa:1,vidro:1,und:1,un:1,unidade:1,cx:1,caixa:1,pc:1,pct:1,pacote:1,descartavel:1,retornavel:1,c:1,com:1,de:1,da:1,do:1,das:1,dos:1,e:1,sabor:1,tipo:1,fibra:1,fibras:1};
-var IMAGE_ATTR_TOKENS={zero:1,sem:1,acucar:1,diet:1,light:1};
-function imageTokens(text){
-  return normalizeText(text||"").split(/[^a-z0-9]+/).filter(function(token){return token!=="";});
-}
-function sizeFromToken(token){
-  var m=/^(\d+(?:[.,]\d+)?)(ml|cl|l|kg|g)$/.exec(token);
-  if(!m)return null;
-  var value=Number(m[1].replace(",","."));
-  if(m[2]==="l"||m[2]==="kg")value*=1000;
-  else if(m[2]==="cl")value*=10;
-  return value;
-}
-function analyzeDescription(description){
-  var tokens=[],size=null;
-  imageTokens(description).forEach(function(token){
-    var tokenSize=sizeFromToken(token);
-    if(tokenSize!==null){if(size===null)size=tokenSize;return;}
-    if(IMAGE_GENERIC_TOKENS[token]||/^\d+$/.test(token))return;
-    if(tokens.indexOf(token)<0)tokens.push(token);
-  });
-  return {tokens:tokens,size:size};
-}
-function candidateSize(product){
-  var text=normalizeText(((product.quantity||"")+" "+(product.product_name||"")).replace(/\s+/g,""));
-  var m=/(\d+(?:[.,]\d+)?)(ml|cl|l|kg|g)(?![a-z])/.exec(text);
-  if(!m)return null;
-  var value=Number(m[1].replace(",","."));
-  if(m[2]==="l"||m[2]==="kg")value*=1000;
-  else if(m[2]==="cl")value*=10;
-  return value;
-}
-/* Conferência rígida da busca pelo nome: marca igual, zero/sem açúcar
-   igual, tamanho igual quando informado, nada de kit/fardo, e código
-   brasileiro (789/790) ou tamanho exato com nome inteiro igual. */
-function scoreNameCandidate(analysis,product){
-  var brands=product.brands||[];
-  if(typeof brands==="string")brands=[brands];
-  var candTokens=imageTokens((product.product_name||"")+" "+brands.join(" ").replace(/xx:/g," "));
-  function has(token){return candTokens.indexOf(token)>=0;}
-  var tokens=analysis.tokens;
-  if(!tokens.length||!has(tokens[0]))return -1;
-  var descZero=tokens.indexOf("zero")>=0||tokens.indexOf("sem")>=0;
-  var candZero=has("zero")||has("sem");
-  if(descZero!==candZero)return -1;
-  if(has("kit")||has("pack")||has("fardo")||/\d+\s*x\s*\d/.test(normalizeText(product.quantity||"")))return -1;
-  var matched=tokens.filter(has).length;
-  var ratio=matched/tokens.length;
-  if(ratio<0.66)return -1;
-  var size=candidateSize(product);
-  if(analysis.size!==null&&size!==null&&Math.abs(analysis.size-size)>1)return -1;
-  var brazilian=/^789|^790/.test(String(product.code||""));
-  var exactSize=analysis.size!==null&&size!==null&&Math.abs(analysis.size-size)<=1;
-  if(!brazilian&&!(exactSize&&ratio===1))return -1;
-  return ratio+(exactSize?0.2:0)+(brazilian?0.1:0);
-}
-function searchProductByName(description){
-  var analysis=analyzeDescription(description);
-  var queryTokens=analysis.tokens.filter(function(token){return !IMAGE_ATTR_TOKENS[token];}).slice(0,3);
-  if(!queryTokens.length)return Promise.resolve(null);
-  function attempt(count){
-    var query=queryTokens.slice(0,count).join(" ");
-    var url="https://search.openfoodfacts.org/search?q="+encodeURIComponent(query)+
-      "&page_size=20&fields=code,product_name,brands,quantity,image_front_url,image_front_small_url";
-    return fetchJson(url,10000).then(function(data){
-      var hits=data&&Array.isArray(data.hits)?data.hits:[];
-      if(!hits.length&&count>1)return attempt(count-1);
-      var best=null,bestScore=-1;
-      hits.forEach(function(hit){
-        if(!productImageUrl(hit))return;
-        var score=scoreNameCandidate(analysis,hit);
-        if(score>bestScore){bestScore=score;best=hit;}
+function idbGetMany(keys){
+  if(!keys.length)return Promise.resolve([]);
+  return openDb().then(function(db){
+    return new Promise(function(resolve,reject){
+      var tx=db.transaction(STORE_NAME,"readonly");
+      var store=tx.objectStore(STORE_NAME);
+      var results=new Array(keys.length);
+      var pending=keys.length;
+      tx.oncomplete=function(){db.close();};
+      tx.onerror=function(){db.close();reject(tx.error);};
+      keys.forEach(function(key,i){
+        var request=store.get(key);
+        request.onsuccess=function(){
+          results[i]=request.result;
+          pending--;
+          if(pending===0)resolve(results);
+        };
+        request.onerror=function(){reject(request.error);};
       });
-      return best;
     });
-  }
-  return attempt(queryTokens.length);
-}
-function blobToDataUrl(blob){
-  return new Promise(function(resolve,reject){
-    var reader=new FileReader();
-    reader.onload=function(){resolve(String(reader.result||""));};
-    reader.onerror=function(){reject(reader.error);};
-    reader.readAsDataURL(blob);
   });
 }
-/* Reduz a foto antes de guardar, para caber muita foto no aparelho. */
-function shrinkImage(blob){
-  if(!window.createImageBitmap)return blobToDataUrl(blob);
-  return createImageBitmap(blob).then(function(bitmap){
-    var scale=Math.min(1,360/Math.max(bitmap.width,bitmap.height));
-    var canvas=document.createElement("canvas");
-    canvas.width=Math.max(1,Math.round(bitmap.width*scale));
-    canvas.height=Math.max(1,Math.round(bitmap.height*scale));
-    var ctx=canvas.getContext("2d");
-    ctx.fillStyle="#fff";
-    ctx.fillRect(0,0,canvas.width,canvas.height);
-    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-    if(bitmap.close)bitmap.close();
-    if(!canvas.toBlob)return blobToDataUrl(blob);
-    return new Promise(function(resolve){
-      canvas.toBlob(function(out){
-        var chosen=out&&out.size<blob.size?out:blob;
-        blobToDataUrl(chosen).then(resolve,function(){blobToDataUrl(blob).then(resolve);});
-      },"image/jpeg",0.85);
-    });
-  }).catch(function(){return blobToDataUrl(blob);});
+/* Apaga as fotos que a versão anterior buscou sozinha na internet.
+   As fotos manuais ("foto-manual:") não são tocadas. */
+function cleanupAutomaticPhotos(){
+  return idbTransaction("readwrite",function(store){
+    if(!store.getAllKeys)return;
+    var request=store.getAllKeys();
+    request.onsuccess=function(){
+      (request.result||[]).forEach(function(key){
+        if(typeof key==="string"&&key.indexOf(OLD_IMAGE_PREFIX)===0)store.delete(key);
+      });
+    };
+  }).catch(function(){return false;});
 }
-function downloadProductImage(url){
-  return fetchWithTimeout(url,12000).then(function(r){
-    if(!r.ok)throw new Error("foto indisponível");
-    return r.blob();
-  }).then(function(blob){
-    if(!blob||blob.size===0||blob.size>3000000||(blob.type&&blob.type.indexOf("image/")!==0)){
-      throw new Error("foto inválida");
+function codeSharedWithOtherDescription(code,description){
+  var s=sheet();
+  if(!s||!state||!state.mapping)return false;
+  var clean=cleanBarcode(code);
+  var desc=canonicalDescription(description);
+  var cols=[state.mapping.barcode,state.mapping.code].filter(function(c){return c>=0;});
+  for(var i=0;i<s.rows.length;i++){
+    var row=s.rows[i]||[];
+    var sameCode=cols.some(function(col){return cleanBarcode(cellToString(row[col]))===clean;});
+    if(sameCode&&canonicalDescription(cellToString(row[state.mapping.description]))!==desc)return true;
+  }
+  return (state.bindings||[]).some(function(b){
+    return cleanBarcode(b.barcode)===clean&&canonicalDescription(b.description)!==desc;
+  });
+}
+function loadManualPhoto(key,codes,description){
+  var aliases=manualPhotoAliases(codes,description).filter(function(alias){
+    if(alias.indexOf("codigo:")===0&&alias.indexOf("|nome:")<0){
+      return !codeSharedWithOtherDescription(alias.slice("codigo:".length),description);
     }
-    return shrinkImage(blob);
+    return true;
   });
-}
-/* fullSearch=false (miniatura da lista): só pelo código de barras, para
-   não disparar busca pelo nome em centenas de itens ao rolar a lista.
-   A tela do item, favoritos, recentes e o bip fazem a busca completa. */
-function fetchProductPhoto(codes,description,fullSearch){
-  var eans=eanCandidates(codes).slice(0,2);
-  var chain=Promise.resolve(null);
-  eans.forEach(function(code){
-    chain=chain.then(function(found){
-      if(found)return found;
-      return lookupProductByCode("world.openfoodfacts.org",code).then(function(product){
-        return product&&productImageUrl(product)?product:null;
-      });
-    });
-  });
-  if(fullSearch){
-    eans.slice(0,1).forEach(function(code){
-      chain=chain.then(function(found){
-        if(found)return found;
-        return lookupProductByCode("world.openproductsfacts.org",code).then(function(product){
-          return product&&productImageUrl(product)?product:null;
-        });
-      });
-    });
-    chain=chain.then(function(found){
-      if(found)return found;
-      return searchProductByName(description);
-    });
-  }
-  return chain.then(function(product){
-    if(!product||!productImageUrl(product))return null;
-    var url=productImageUrl(product);
-    return downloadProductImage(url).then(function(dataUrl){
-      return {dataUrl:dataUrl,name:product.product_name||""};
-    }).catch(function(){
-      /* Achou a foto mas não deu para guardar: mostra direto da fonte
-         nesta abertura e tenta guardar de novo na próxima. */
-      return {remoteUrl:url,name:product.product_name||""};
-    });
-  });
-}
-function loadProductPhoto(key,codes,description,fullSearch,cacheOnly){
-  return idb("readonly",function(s){return s.get(IMAGE_PREFIX+key);})
-    .catch(function(){return null;})
-    .then(function(record){
-      if(record&&record.dataUrl){
-        imageMemory[key]={status:"ok",url:record.dataUrl,cached:true,at:record.at||0};
-        return null;
-      }
-      if(record&&record.none&&Date.now()-(record.at||0)<IMAGE_NONE_TTL){
-        imageMemory[key]={status:"none",at:record.at};
-        return null;
-      }
-      if(cacheOnly||navigator.onLine===false){
-        imageMemory[key]={status:"error",partial:true,at:Date.now()};
-        return null;
-      }
-      return fetchProductPhoto(codes,description,fullSearch).then(function(result){
-        if(result&&result.dataUrl){
-          imageMemory[key]={status:"ok",url:result.dataUrl,cached:true,at:Date.now()};
-          return idb("readwrite",function(s){
-            return s.put({dataUrl:result.dataUrl,name:result.name||"",at:Date.now()},IMAGE_PREFIX+key);
-          }).catch(function(){});
+  return idbGetMany(aliases.map(function(alias){return IMAGE_PREFIX+alias;}))
+    .then(function(records){
+      for(var i=0;i<records.length;i++){
+        var record=records[i];
+        if(record&&record.manual===true&&typeof record.dataUrl==="string"&&record.dataUrl.indexOf("data:image/")===0){
+          imageMemory[key]={
+            status:"ok",url:record.dataUrl,
+            aliases:Array.isArray(record.aliases)&&record.aliases.length?record.aliases:aliases,
+            description:record.description||description,
+            codes:Array.isArray(record.codes)?record.codes:codes,
+            at:record.at||0
+          };
+          return;
         }
-        if(result&&result.remoteUrl){
-          imageMemory[key]={status:"ok",url:result.remoteUrl,cached:false,at:Date.now()};
-          return null;
-        }
-        if(fullSearch){
-          imageMemory[key]={status:"none",at:Date.now()};
-          return idb("readwrite",function(s){
-            return s.put({none:true,at:Date.now()},IMAGE_PREFIX+key);
-          }).catch(function(){});
-        }
-        imageMemory[key]={status:"none",partial:true,at:Date.now()};
-        return null;
-      });
+      }
+      imageMemory[key]={status:"none",aliases:aliases,at:Date.now()};
     })
     .catch(function(){
-      imageMemory[key]={status:"error",at:Date.now()};
+      imageMemory[key]={status:"error",aliases:aliases,at:Date.now()};
     })
     .then(function(){paintProductPhoto(key);});
 }
-function pumpImageQueue(){
-  while(imageActive<3&&imageQueue.length){
-    var task=imageQueue.shift();
-    imageActive++;
-    var done=function(){imageActive--;pumpImageQueue();};
-    task().then(done,done);
-  }
-}
-function ensureProductPhoto(key,codes,description,fullSearch,cacheOnly){
+function ensureProductPhoto(key,codes,description){
   var entry=imageMemory[key];
   if(entry){
-    if(entry.status==="ok")return;
-    if(entry.status==="loading"){
-      if(fullSearch&&!entry.fullSearch)imagePendingFull[key]={codes:codes,description:description};
-      return;
-    }
-    if(entry.status==="none"&&!(fullSearch&&entry.partial))return;
-    if(entry.status==="error"&&!(fullSearch&&entry.partial)&&Date.now()-(entry.at||0)<15000)return;
+    if(entry.status==="ok"||entry.status==="loading"||entry.status==="none")return;
+    if(entry.status==="error"&&entry.url)return;
   }
-  imageMemory[key]={status:"loading",fullSearch:!!fullSearch};
+  imageMemory[key]={status:"loading",aliases:manualPhotoAliases(codes,description)};
   paintProductPhoto(key);
-  var task=function(){
-    return loadProductPhoto(key,codes,description,fullSearch,cacheOnly).then(function(){
-      var pending=imagePendingFull[key];
-      if(pending){
-        delete imagePendingFull[key];
-        var current=imageMemory[key];
-        if(current&&current.partial)ensureProductPhoto(key,pending.codes,pending.description,true,false);
-      }
-    });
-  };
-  if(fullSearch)imageQueue.unshift(task);else imageQueue.push(task);
-  pumpImageQueue();
+  loadManualPhoto(key,codes,description);
 }
-/* Depois de desenhar a tela: foto do item aberto e do bip na hora;
-   miniaturas da lista conforme aparecem na tela, sem travar a rolagem. */
+/* Depois de desenhar a tela: foto do item aberto, do bip, favoritos e
+   recentes na hora; miniaturas da lista conforme aparecem na tela.
+   Tudo vem do aparelho, sem internet. */
 function hydrateProductPhotos(){
   var nodes=document.querySelectorAll("[data-img-key]");
   if(imageObserver)imageObserver.disconnect();
@@ -1315,18 +1229,18 @@ function hydrateProductPhotos(){
   Array.prototype.forEach.call(nodes,function(node){
     var key=node.getAttribute("data-img-key");
     var entry=imageMemory[key];
-    if(entry&&entry.status==="ok")return;
+    if(entry&&(entry.status==="ok"||entry.status==="none"||entry.status==="loading"))return;
+    if(entry&&entry.status==="error"&&entry.url)return;
     var codes=(node.getAttribute("data-img-codes")||"").split(",").filter(function(c){return c!=="";});
     var description=node.getAttribute("data-img-desc")||"";
     if(node.getAttribute("data-img-priority")==="1"){
-      ensureProductPhoto(key,codes,description,true,false);
+      ensureProductPhoto(key,codes,description);
     }else{
       lazy.push({node:node,key:key,codes:codes,description:description});
     }
   });
   if(!lazy.length)return;
-  var saveData=!!(navigator.connection&&navigator.connection.saveData);
-  function loadLazy(item){ensureProductPhoto(item.key,item.codes,item.description,false,saveData);}
+  function loadLazy(item){ensureProductPhoto(item.key,item.codes,item.description);}
   if(typeof IntersectionObserver==="undefined"){lazy.forEach(loadLazy);return;}
   imageObserver=new IntersectionObserver(function(entries){
     entries.forEach(function(entry){
@@ -1337,6 +1251,195 @@ function hydrateProductPhotos(){
     });
   },{rootMargin:"240px"});
   lazy.forEach(function(item){imageObserver.observe(item.node);});
+}
+function blobToDataUrl(blob){
+  return new Promise(function(resolve,reject){
+    var reader=new FileReader();
+    reader.onload=function(){resolve(String(reader.result||""));};
+    reader.onerror=function(){reject(reader.error);};
+    reader.readAsDataURL(blob);
+  });
+}
+function canvasToDataUrl(canvas){
+  if(!canvas.toBlob){
+    try{return Promise.resolve(canvas.toDataURL("image/jpeg",0.85));}
+    catch(e){return Promise.reject(e);}
+  }
+  return new Promise(function(resolve,reject){
+    canvas.toBlob(function(blob){
+      if(!blob){reject(new Error("Não consegui preparar essa foto. Tente outra."));return;}
+      blobToDataUrl(blob).then(resolve,reject);
+    },"image/jpeg",0.85);
+  });
+}
+/* Reduz a foto antes de guardar, para caber muita foto no aparelho
+   e abrir rápido offline, mantendo qualidade para a tela do item. */
+function drawPhotoSource(source,width,height){
+  var scale=Math.min(1,820/Math.max(width,height));
+  var canvas=document.createElement("canvas");
+  canvas.width=Math.max(1,Math.round(width*scale));
+  canvas.height=Math.max(1,Math.round(height*scale));
+  var ctx=canvas.getContext("2d");
+  if(!ctx)return Promise.reject(new Error("Não consegui preparar essa foto. Tente outra."));
+  ctx.fillStyle="#fff";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(source,0,0,canvas.width,canvas.height);
+  return canvasToDataUrl(canvas);
+}
+function processManualPhoto(file){
+  if(!file)return Promise.reject(new Error("Nenhuma foto foi escolhida."));
+  var type=file.type||"";
+  var name=String(file.name||"").toLowerCase();
+  if(type&&type.indexOf("image/")!==0&&!/\.(jpe?g|png|webp|gif|heic|heif)$/.test(name)){
+    return Promise.reject(new Error("Esse arquivo não é uma foto. Escolha uma imagem da galeria ou tire uma foto."));
+  }
+  if(file.size>30*1024*1024){
+    return Promise.reject(new Error("Essa foto é grande demais para guardar aqui. Tire outra foto ou escolha uma menor da galeria."));
+  }
+  function viaImageElement(){
+    return new Promise(function(resolve,reject){
+      var url=URL.createObjectURL(file);
+      var img=new Image();
+      img.onload=function(){
+        var width=img.naturalWidth||img.width,height=img.naturalHeight||img.height;
+        drawPhotoSource(img,width,height).then(function(dataUrl){
+          URL.revokeObjectURL(url);resolve(dataUrl);
+        },function(error){
+          URL.revokeObjectURL(url);reject(error);
+        });
+      };
+      img.onerror=function(){
+        URL.revokeObjectURL(url);
+        reject(new Error("Não consegui ler essa foto. Tente outra foto da galeria ou tire uma nova."));
+      };
+      img.src=url;
+    });
+  }
+  if(window.createImageBitmap){
+    var attempt;
+    try{attempt=createImageBitmap(file,{imageOrientation:"from-image"});}
+    catch(e){attempt=Promise.reject(e);}
+    return Promise.resolve(attempt)
+      .catch(function(){return createImageBitmap(file);})
+      .then(function(bitmap){
+        return drawPhotoSource(bitmap,bitmap.width,bitmap.height).then(function(dataUrl){
+          if(bitmap.close)bitmap.close();
+          return dataUrl;
+        },function(error){
+          if(bitmap.close)bitmap.close();
+          throw error;
+        });
+      })
+      .catch(function(){return viaImageElement();});
+  }
+  return viaImageElement();
+}
+function forgetCachedPhotos(aliases,exceptKey){
+  var set={};
+  (aliases||[]).forEach(function(alias){set[alias]=true;});
+  Object.keys(imageMemory).forEach(function(key){
+    if(key===exceptKey)return;
+    var entry=imageMemory[key];
+    var entryAliases=entry&&Array.isArray(entry.aliases)?entry.aliases:[key];
+    if(set[key]||entryAliases.some(function(alias){return !!set[alias];}))delete imageMemory[key];
+  });
+}
+function saveManualPhoto(target,dataUrl){
+  var aliases=manualPhotoAliases(target.codes,target.description);
+  var oldEntry=imageMemory[target.key];
+  var oldAliases=oldEntry&&Array.isArray(oldEntry.aliases)?oldEntry.aliases:[];
+  var record={
+    manual:true,dataUrl:dataUrl,description:target.description,
+    codes:manualPhotoCodes(target.codes),aliases:aliases,at:Date.now()
+  };
+  return idbTransaction("readwrite",function(store){
+    aliases.forEach(function(alias){store.put(record,IMAGE_PREFIX+alias);});
+    oldAliases.forEach(function(alias){
+      if(aliases.indexOf(alias)<0)store.delete(IMAGE_PREFIX+alias);
+    });
+  }).then(function(){
+    forgetCachedPhotos(oldAliases.concat(aliases),target.key);
+    imageMemory[target.key]={
+      status:"ok",url:dataUrl,aliases:aliases,
+      description:target.description,codes:record.codes,at:record.at
+    };
+    return true;
+  }).catch(function(){return false;});
+}
+function removeManualPhoto(target){
+  var aliases=manualPhotoAliases(target.codes,target.description);
+  var oldEntry=imageMemory[target.key];
+  var oldAliases=oldEntry&&Array.isArray(oldEntry.aliases)?oldEntry.aliases:[];
+  var all=aliases.concat(oldAliases.filter(function(alias){return aliases.indexOf(alias)<0;}));
+  return idbTransaction("readwrite",function(store){
+    all.forEach(function(alias){store.delete(IMAGE_PREFIX+alias);});
+  }).then(function(){
+    forgetCachedPhotos(all,target.key);
+    imageMemory[target.key]={status:"none",aliases:aliases,at:Date.now()};
+    return true;
+  }).catch(function(){return false;});
+}
+function currentDetailPhotoTarget(){
+  var s=sheet();
+  if(!s||state.selectedRow===null||!s.rows[state.selectedRow])return null;
+  var rowIdx=state.selectedRow,row=s.rows[rowIdx];
+  var barcode=cellToString(row[state.mapping.barcode]);
+  var code=cellToString(row[state.mapping.code]);
+  var rowBindings=bindingsForRow(s,state.mapping,rowIdx,state.bindings);
+  var codes=[barcode,code].concat(rowBindings.map(function(b){return b.barcode;}));
+  var description=rowDescription(s,rowIdx);
+  return {rowIdx:rowIdx,codes:codes,description:description,key:imageKeyFor(codes,description)};
+}
+function resetPhotoUi(){
+  state.photoMenu=false;
+  state.confirmingRemovePhoto=false;
+}
+function handleManualPhotoFile(file){
+  var target=pendingManualPhoto||currentDetailPhotoTarget();
+  pendingManualPhoto=null;
+  if(!file||!target)return;
+  resetPhotoUi();
+  state.savingPhoto=true;
+  state.photoBusyText="Guardando foto…";
+  state.notice=null;
+  render();
+  processManualPhoto(file)
+    .then(function(dataUrl){return saveManualPhoto(target,dataUrl);})
+    .then(function(saved){
+      state.savingPhoto=false;
+      state.photoBusyText="";
+      if(saved){
+        setNotice("ok","Foto de “"+target.description+"” guardada neste aparelho. Ela aparece neste item, nas listas, favoritos, recentes e no bip, mesmo sem internet.");
+      }else{
+        setNotice("error","Não consegui guardar a foto neste aparelho. Confira se há espaço livre e tente de novo.");
+      }
+      render();
+    })
+    .catch(function(error){
+      state.savingPhoto=false;
+      state.photoBusyText="";
+      setNotice("error",error&&error.message?error.message:"Não consegui ler essa foto. Tente outra foto da galeria ou tire uma nova.");
+      render();
+    });
+}
+function removeCurrentManualPhoto(){
+  var target=currentDetailPhotoTarget();
+  if(!target)return;
+  resetPhotoUi();
+  state.savingPhoto=true;
+  state.photoBusyText="Removendo foto…";
+  state.notice=null;
+  render();
+  removeManualPhoto(target).then(function(removed){
+    state.savingPhoto=false;
+    state.photoBusyText="";
+    if(removed){
+      setNotice("ok","Foto removida deste item. Você pode adicionar outra quando quiser.");
+    }else{
+      setNotice("error","Não consegui remover a foto neste aparelho agora. Tente de novo.");
+    }
+    render();
+  });
 }
 
 
@@ -1353,6 +1456,9 @@ var ICONS={
   mute:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none"/><path d="m16 9 6 6m0-6-6 6"/></svg>',
   download:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v12m0 0 4-4m-4 4-4-4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" stroke-linecap="round"/></svg>',
   flashlight:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6c0 2-2 2-2 4a2 2 0 0 1-4 0c0-2-2-2-2-4V2h8z"/><path d="M6 6h12"/><path d="M12 12v10"/></svg>',
+  mic:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 19v3"/></svg>',
+  camera:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  image:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>',
   bottle:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4"/><path d="M10.5 2v3.2c0 .6-.2 1.1-.6 1.5C9 7.6 8.5 8.7 8.5 10v10a2 2 0 0 0 2 2h3a2 2 0 0 0 2-2V10c0-1.3-.5-2.4-1.4-3.3-.4-.4-.6-.9-.6-1.5V2"/><path d="M8.5 13h7"/></svg>'
 };
 var state={
@@ -1362,11 +1468,139 @@ var state={
   bindings:loadBindings(),linkQuery:"",confirmLinkRow:null,confirmingClearBindings:false,
   notice:null,loadingFile:false,filter:"todos",confirmingClear:false,
   visibleCount:PAGE_SIZE,recents:loadRecents(),scanPurpose:null,
-  favorites:loadFavorites(),soundOn:lsGet(SOUND_LS_KEY)!=="off",canInstall:false
+  favorites:loadFavorites(),soundOn:lsGet(SOUND_LS_KEY)!=="off",canInstall:false,
+  photoMenu:false,confirmingRemovePhoto:false,savingPhoto:false,photoBusyText:"",
+  voiceListening:false,voiceMessage:null
 };
 var appEl=document.getElementById("app");
 var fileInput=document.getElementById("file-input");
-var photoInput=document.getElementById("photo-input");
+var productPhotoCameraInput=document.getElementById("product-photo-camera-input");
+var productPhotoGalleryInput=document.getElementById("product-photo-gallery-input");
+
+/* ===== Pesquisa por voz =====
+   Usa o reconhecimento de voz do navegador, em português, quando ele
+   suporta. O que ele falar entra na busca e os resultados aparecem na
+   hora. Sem suporte ou sem permissão do microfone, avisa em português
+   e a busca digitada continua funcionando normalmente. */
+var voiceRecognition=null;
+var voiceHadResult=false;
+var voiceHadError=false;
+var voiceStopRequested=false;
+var voiceSilentStop=false;
+function voiceErrorMessage(code){
+  if(code==="not-allowed"||code==="service-not-allowed"){
+    return "Permissão do microfone negada. Libere o microfone nas permissões do navegador ou digite a busca.";
+  }
+  if(code==="no-speech"){
+    return "Não ouvi nada. Toque no microfone e fale o nome do produto, ou digite a busca.";
+  }
+  if(code==="audio-capture"){
+    return "Não consegui acessar o microfone deste aparelho. Você pode digitar a busca.";
+  }
+  if(code==="network"){
+    return "A pesquisa por voz precisa de internet neste navegador e não respondeu agora. Você pode digitar a busca.";
+  }
+  if(code==="language-not-supported"){
+    return "A pesquisa por voz em português não está disponível neste navegador. Você pode digitar a busca.";
+  }
+  return "Não consegui usar a pesquisa por voz agora. Você pode digitar a busca.";
+}
+function stopVoiceSearch(silent){
+  if(!voiceRecognition)return;
+  voiceStopRequested=true;
+  voiceSilentStop=!!silent;
+  try{voiceRecognition.stop();}catch(e){}
+}
+function startVoiceSearch(){
+  if(state.voiceListening){stopVoiceSearch(false);return;}
+  var Ctor=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!Ctor){
+    state.voiceMessage={kind:"error",text:"A pesquisa por voz não é suportada neste navegador. Você pode digitar o nome ou o código na busca."};
+    render();
+    var unsupportedInput=document.getElementById("search-input");
+    if(unsupportedInput)unsupportedInput.focus();
+    return;
+  }
+  var recognition;
+  try{recognition=new Ctor();}
+  catch(e){
+    state.voiceMessage={kind:"error",text:"Não consegui iniciar a pesquisa por voz neste navegador. Você pode digitar a busca."};
+    render();
+    return;
+  }
+  voiceRecognition=recognition;
+  voiceHadResult=false;
+  voiceHadError=false;
+  voiceStopRequested=false;
+  voiceSilentStop=false;
+  recognition.lang="pt-BR";
+  recognition.interimResults=true;
+  recognition.continuous=false;
+  recognition.maxAlternatives=1;
+  recognition.onstart=function(){
+    state.voiceListening=true;
+    state.voiceMessage={kind:"listening",text:"Ouvindo… fale o nome do produto."};
+    render();
+  };
+  recognition.onresult=function(event){
+    var transcript="",isFinal=false;
+    for(var i=event.resultIndex;i<event.results.length;i++){
+      transcript+=event.results[i][0].transcript;
+      if(event.results[i].isFinal)isFinal=true;
+    }
+    transcript=transcript.trim();
+    if(!transcript)return;
+    voiceHadResult=true;
+    state.query=transcript;
+    state.matchRows=null;
+    state.notFoundCode=null;
+    state.selectedRow=null;
+    state.confirmLinkRow=null;
+    state.filter="todos";
+    state.visibleCount=PAGE_SIZE;
+    resetPhotoUi();
+    state.voiceMessage={
+      kind:isFinal?"ok":"listening",
+      text:isFinal?"Busca por voz: “"+transcript+"”":"Ouvindo: “"+transcript+"”"
+    };
+    if(isFinal)state.voiceListening=false;
+    render();
+  };
+  recognition.onerror=function(event){
+    voiceHadError=true;
+    state.voiceListening=false;
+    var code=event&&event.error?event.error:"";
+    if(code==="aborted"){
+      state.voiceMessage=voiceSilentStop?null:{kind:"error",text:"Pesquisa por voz cancelada. Você pode tocar no microfone de novo ou digitar a busca."};
+    }else{
+      state.voiceMessage={kind:"error",text:voiceErrorMessage(code)};
+    }
+    render();
+  };
+  recognition.onend=function(){
+    var wasListening=state.voiceListening;
+    state.voiceListening=false;
+    if(voiceRecognition===recognition)voiceRecognition=null;
+    if(!wasListening&&(voiceHadResult||voiceHadError))return;
+    if(!voiceHadResult&&!voiceHadError){
+      if(voiceSilentStop){
+        state.voiceMessage=null;
+      }else if(voiceStopRequested){
+        state.voiceMessage={kind:"error",text:"Pesquisa por voz cancelada. Você pode tocar no microfone de novo ou digitar a busca."};
+      }else{
+        state.voiceMessage={kind:"error",text:"Não ouvi nada. Toque no microfone e fale o nome do produto, ou digite a busca."};
+      }
+    }
+    render();
+  };
+  try{recognition.start();}
+  catch(e){
+    voiceRecognition=null;
+    state.voiceListening=false;
+    state.voiceMessage={kind:"error",text:"Não consegui iniciar a pesquisa por voz agora. Você pode digitar a busca."};
+    render();
+  }
+}
 function esc(v){return String(v===null||v===undefined?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
 function sheet(){if(!state.workbook)return null;return state.workbook.sheets[state.workbook.activeSheet]||state.workbook.sheets[0]||null;}
 function codeIndex(){var s=sheet();return s?buildCodeIndex(s,state.mapping,state.bindings):new Map();}
@@ -1422,7 +1656,7 @@ function render(){
     html+="<h1>Consultar estoque pelo código de barras</h1>";
     html+="<p>Carregue a planilha de estoque ou a lista em PDF e leia o código do produto com a câmera para ver a quantidade na hora.</p>";
     html+='<button type="button" class="btn btn-accent" data-action="load"'+(state.loadingFile?" disabled":"")+">"+ICONS.upload+(state.loadingFile?"Lendo a lista…":"Carregar planilha ou PDF")+"</button>";
-    html+='<p class="small">Aceita Excel (.xlsx, .xls), CSV e PDF — a Sugestão de Envio e a listagem de estoque atual, com quantidade e preço de venda, que o app lê e organiza em itens. A lista fica guardada neste aparelho: depois de carregar, a consulta funciona <strong>sem internet</strong>. Carregue de novo quando quiser os números atualizados. Com internet, a foto de cada produto é buscada pelo código de barras e fica guardada neste aparelho para abrir offline depois.</p>';
+    html+='<p class="small">Aceita Excel (.xlsx, .xls), CSV e PDF — a Sugestão de Envio e a listagem de estoque atual, com quantidade e preço de venda, que o app lê e organiza em itens. A lista fica guardada neste aparelho: depois de carregar, a consulta funciona <strong>sem internet</strong>. Carregue de novo quando quiser os números atualizados. Depois, abra um item e toque em “Adicionar foto” para fotografar ou escolher uma foto da galeria: ela fica guardada neste aparelho e aparece offline.</p>';
     html+='<button type="button" class="btn btn-surface mt2" data-action="download">'+ICONS.download+"Baixar este HTML para o celular</button>";
     html+='<p class="small">Salve o arquivo no celular e abra quando precisar: ele funciona offline, sem instalar nada. Para abrir em tela cheia como aplicativo, use “Adicionar à tela inicial” no menu do navegador.</p>';
     if(state.bindings.length>0)html+='<p class="small">'+state.bindings.length.toLocaleString("pt-BR")+" código(s) vinculado(s) por você continuam guardados e voltam a valer quando uma lista for carregada.</p>";
@@ -1455,7 +1689,7 @@ function renderLoaded(s){
     html+="</div>";
   }
   if(state.confirmingClear){
-    html+='<div class="confirm"><p>Limpar a lista carregada deste aparelho? Para consultar de novo, é só carregar a planilha outra vez.'+(state.bindings.length>0?" Os códigos que você vinculou continuam guardados.":"")+" As fotos guardadas dos produtos também continuam neste aparelho.</p>";
+    html+='<div class="confirm"><p>Limpar a lista carregada deste aparelho? Para consultar de novo, é só carregar a planilha outra vez.'+(state.bindings.length>0?" Os códigos que você vinculou continuam guardados.":"")+" As fotos que você adicionou aos produtos também continuam neste aparelho.</p>";
     html+='<div class="row2"><button type="button" class="btn-danger" data-action="clear-confirm">'+ICONS.trash+'Sim, limpar</button><button type="button" class="cancel" data-action="clear-cancel">Cancelar</button></div></div>';
   }else{
     html+='<div class="row2"><button type="button" class="btn-soft" data-action="load"'+(state.loadingFile?" disabled":"")+">"+(state.loadingFile?"Lendo…":"Trocar lista")+'</button>';
@@ -1489,12 +1723,14 @@ function renderLoaded(s){
   }
   html+="</section>";
   html+='<button type="button" class="btn btn-amber scan-hero" data-action="scan">'+ICONS.barcode+"Ler código de barras</button>";
-  html+='<button type="button" class="btn btn-surface mt2" data-action="photo">Ler de uma foto</button>';
-  html+='<form class="search" id="search-form"><input id="search-input" type="search" inputmode="search" placeholder="Digite o código ou busque pelo nome" aria-label="Digite o código ou busque pelo nome" value="'+esc(state.query)+'"><button type="submit">Buscar</button></form>';
+  html+='<form class="search" id="search-form"><input id="search-input" type="search" inputmode="search" placeholder="Código ou nome" aria-label="Digite o código ou busque pelo nome" value="'+esc(state.query)+'">'
+    +'<button type="button" class="voice-btn'+(state.voiceListening?" is-listening":"")+'" data-action="voice-search" aria-pressed="'+state.voiceListening+'" aria-label="'+(state.voiceListening?"Parar pesquisa por voz":"Pesquisar por voz")+'" title="Pesquisar por voz">'+ICONS.mic+"</button>"
+    +'<button type="submit">Buscar</button></form>';
+  if(state.voiceMessage)html+='<p class="voice-msg '+state.voiceMessage.kind+'" role="status" aria-live="polite">'+esc(state.voiceMessage.text)+"</p>";
   if(state.selectedRow!==null&&s.rows[state.selectedRow])html+=renderDetail(s,state.selectedRow);
   else if(state.notFoundCode)html+=renderNotFound(s);
   else html+=renderList(s);
-  html+='<p class="footer-note">A lista fica neste aparelho e a consulta funciona sem internet. Toque na estrela para favoritar um item. Os botões “zerados” e “negativos” mostram só os itens sem estoque ou abaixo de zero. Se um item não bipar, busque pelo nome e vincule o código: ele passa a ser reconhecido nas próximas leituras e nas próximas listas. As fotos dos produtos são buscadas com internet e ficam guardadas neste aparelho.</p>';
+  html+='<p class="footer-note">A lista fica neste aparelho e a consulta funciona sem internet. Toque na estrela para favoritar um item. Os botões “zerados” e “negativos” mostram só os itens sem estoque ou abaixo de zero. Se um item não bipar, busque pelo nome e vincule o código: ele passa a ser reconhecido nas próximas leituras e nas próximas listas. Toque no microfone para pesquisar por voz. Abra um item e toque em “Adicionar foto” para fotografar ou escolher da galeria: a foto fica guardada neste aparelho e aparece nas listas, favoritos, recentes e no bip, mesmo sem internet.</p>';
   return html;
 }
 function itemSubHtml(s,rowIdx,boundRows){
@@ -1616,6 +1852,7 @@ function renderDetail(s,rowIdx){
   if(codes.length)html+='<p class="codes">'+esc(codes.join(" · "))+"</p>";
   html+=photoNoteHtml(photoCodes,description);
   html+="</div></div>";
+  html+=photoControlsHtml(photoCodes,description);
   html+='<div class="qty-box">';
   if(stock!==null&&statusLabel){
     html+='<div class="qty '+tone+'">'+esc(formatQty(stock))+'</div><div class="qty-label">em estoque</div><span class="status '+tone+'">'+statusLabel+"</span>";
@@ -1695,6 +1932,7 @@ function addRecent(rowIdx){
   saveRecents(state.recents);
 }
 function selectRow(rowIdx){
+  resetPhotoUi();
   state.selectedRow=rowIdx;state.notFoundCode=null;
   addRecent(rowIdx);render();scrollTop();
 }
@@ -1784,36 +2022,6 @@ function handleFile(file){
     state.loadingFile=false;render();
   });
 }
-function decodeBarcodeFromPhoto(file){
-  var nativeCtor=window.BarcodeDetector;
-  function viaZxing(){
-    if(typeof ZXingBrowser==="undefined"||!ZXingBrowser.BrowserMultiFormatReader)return Promise.resolve(null);
-    var url=URL.createObjectURL(file);
-    var reader=new ZXingBrowser.BrowserMultiFormatReader();
-    return reader.decodeFromImageUrl(url).then(function(result){return result.getText();}).catch(function(){return null;}).then(function(code){URL.revokeObjectURL(url);return code;});
-  }
-  if(nativeCtor&&window.createImageBitmap){
-    return createImageBitmap(file).then(function(bitmap){
-      var detector=new nativeCtor({formats:["ean_13","ean_8","upc_a","upc_e","code_128","code_39","itf","qr_code"]});
-      return detector.detect(bitmap);
-    }).then(function(codes){
-      return codes&&codes[0]&&codes[0].rawValue?codes[0].rawValue:viaZxing();
-    }).catch(function(){return viaZxing();});
-  }
-  return viaZxing();
-}
-function handlePhoto(file){
-  if(!file)return;
-  state.notice=null;render();
-  decodeBarcodeFromPhoto(file).then(function(code){
-    if(code){lookup(code);}
-    else{
-      playNotFound();
-      setNotice("error","Não consegui ler o código nessa foto. Tente uma foto mais de perto e com boa luz, ou digite o código.");
-      render();
-    }
-  });
-}
 function downloadHtml(){
   closeScanner();
   var clone=document.documentElement.cloneNode(true);
@@ -1826,7 +2034,7 @@ function downloadHtml(){
   a.href=url;a.download="consulta-de-estoque.html";
   document.body.appendChild(a);a.click();a.remove();
   setTimeout(function(){URL.revokeObjectURL(url);},4000);
-  setNotice("ok","Arquivo consulta-de-estoque.html baixado. Salve no celular e abra quando precisar: ele funciona sem internet, com planilha, PDF, câmera e vínculos.");
+  setNotice("ok","Arquivo consulta-de-estoque.html baixado. Salve no celular e abra quando precisar: ele funciona sem internet, com planilha, PDF, câmera, busca por voz, fotos manuais dos produtos e vínculos.");
   render();
 }
 /* Câmera: leitor nativo do aparelho quando existe; senão, ZXing embutido. */
@@ -1911,7 +2119,7 @@ function openScanner(purpose){
   function fail(){
     if(st.cancelled)return;
     if(msg)msg.textContent="";
-    if(hint){hint.className="alert";hint.textContent="Não consegui abrir a câmera. Confira a permissão da câmera ou use a opção de ler de uma foto / digitar o código.";}
+    if(hint){hint.className="alert";hint.textContent="Não consegui abrir a câmera. Confira a permissão da câmera ou digite o código / busque pelo nome.";}
     if(flashBtn){flashBtn.disabled=true;flashBtn.classList.add("is-unsupported");}
   }
   /* Lanterna (flash): liga/desliga o torch da trilha de video atual,
@@ -2046,10 +2254,26 @@ appEl.addEventListener("click",function(event){
     if(fav){if(fav.code)lookup(fav.code,{silent:true});else{state.query=fav.description;render();}}
   }
   else if(action==="download")downloadHtml();
-  else if(action==="load")fileInput.click();
-  else if(action==="photo")photoInput.click();
-  else if(action==="scan")openScanner({kind:"lookup"});
-  else if(action==="scan-link"&&state.selectedRow!==null)openScanner({kind:"link",rowIdx:state.selectedRow});
+  else if(action==="load"){stopVoiceSearch(true);fileInput.click();}
+  else if(action==="voice-search")startVoiceSearch();
+  else if(action==="product-photo-add"||action==="product-photo-change"){
+    state.photoMenu=true;state.confirmingRemovePhoto=false;render();
+  }
+  else if(action==="product-photo-menu-cancel"){state.photoMenu=false;render();}
+  else if(action==="product-photo-camera"||action==="product-photo-gallery"){
+    var photoTarget=currentDetailPhotoTarget();
+    if(photoTarget){
+      pendingManualPhoto=photoTarget;
+      (action==="product-photo-camera"?productPhotoCameraInput:productPhotoGalleryInput).click();
+    }
+  }
+  else if(action==="product-photo-remove"){
+    state.confirmingRemovePhoto=true;state.photoMenu=false;render();
+  }
+  else if(action==="product-photo-remove-cancel"){state.confirmingRemovePhoto=false;render();}
+  else if(action==="product-photo-remove-confirm")removeCurrentManualPhoto();
+  else if(action==="scan"){stopVoiceSearch(true);openScanner({kind:"lookup"});}
+  else if(action==="scan-link"&&state.selectedRow!==null){stopVoiceSearch(true);openScanner({kind:"link",rowIdx:state.selectedRow});}
   else if(action==="clear"){state.confirmingClear=true;render();}
   else if(action==="clear-cancel"){state.confirmingClear=false;render();}
   else if(action==="clear-confirm"){
@@ -2070,9 +2294,10 @@ appEl.addEventListener("click",function(event){
     setNotice("ok","Todos os vínculos foram apagados.");render();
   }
   else if(action==="select")selectRow(Number(btn.getAttribute("data-row")));
-  else if(action==="back"){state.selectedRow=null;render();}
+  else if(action==="back"){resetPhotoUi();state.selectedRow=null;render();}
   else if(action==="more"){state.visibleCount+=PAGE_SIZE;render();}
   else if(action==="filter"){
+    resetPhotoUi();
     state.filter=btn.getAttribute("data-filter");state.visibleCount=PAGE_SIZE;
     state.selectedRow=null;state.notFoundCode=null;state.matchRows=null;state.query="";
     render();
@@ -2095,6 +2320,7 @@ appEl.addEventListener("click",function(event){
 appEl.addEventListener("input",function(event){
   if(event.target.id==="search-input"){
     state.query=event.target.value;state.matchRows=null;state.notFoundCode=null;state.visibleCount=PAGE_SIZE;
+    if(!state.voiceListening)state.voiceMessage=null;
     var pos=event.target.selectionStart;
     render();
     var input=document.getElementById("search-input");
@@ -2145,11 +2371,16 @@ fileInput.addEventListener("change",function(){
   fileInput.value="";
   if(file)handleFile(file);
 });
-photoInput.addEventListener("change",function(){
-  var file=photoInput.files&&photoInput.files[0];
-  photoInput.value="";
-  if(file)handlePhoto(file);
-});
+function manualPhotoInputChanged(input){
+  var file=input.files&&input.files[0];
+  input.value="";
+  if(file)handleManualPhotoFile(file);
+  else pendingManualPhoto=null;
+}
+productPhotoCameraInput.addEventListener("change",function(){manualPhotoInputChanged(productPhotoCameraInput);});
+productPhotoGalleryInput.addEventListener("change",function(){manualPhotoInputChanged(productPhotoGalleryInput);});
+productPhotoCameraInput.addEventListener("cancel",function(){pendingManualPhoto=null;});
+productPhotoGalleryInput.addEventListener("cancel",function(){pendingManualPhoto=null;});
 document.addEventListener("dragover",function(e){e.preventDefault();});
 document.addEventListener("drop",function(e){
   e.preventDefault();
@@ -2176,6 +2407,7 @@ window.addEventListener("appinstalled",function(){
   window.__installPrompt=null;state.canInstall=false;render();
 });
 render();
+cleanupAutomaticPhotos();
 loadWorkbook().then(function(stored){
   if(stored&&stored.sheets&&stored.sheets.length){
     state.workbook=stored;
