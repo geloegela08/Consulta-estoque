@@ -202,7 +202,25 @@ main{width:100%;max-width:680px;margin:0 auto;padding:0 16px 40px}
 .scanner-bottom .hint{text-align:center;color:rgba(255,255,255,.82);font-size:14px;margin:0;line-height:1.5}
 .scanner-bottom .alert{background:var(--bad-bg);color:var(--bad);border-radius:12px;padding:12px 16px;font-size:14px;font-weight:600;margin:0;line-height:1.5}
 .scanner-cancel{margin-top:12px;width:100%;border-radius:12px;background:#fff;color:#000;padding:13px;font-size:16px;font-weight:700}
-@media (max-width:420px){.qty{font-size:52px}.hero{padding:32px 18px}.detail{padding:20px 16px}}
+.detail-main{display:flex;gap:16px;align-items:flex-start;margin-top:14px}
+.product-photo{flex:none;width:132px;height:132px;border-radius:18px;background:#fff;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--dim)}
+.product-photo img{width:100%;height:100%;object-fit:contain;padding:6px}
+.product-photo svg{width:52px;height:52px;opacity:.5}
+.detail-title{min-width:0;flex:1}
+.detail-title h2{margin-top:2px}
+.photo-note{font-size:12px;color:var(--dim);margin:8px 0 0;line-height:1.45}
+.thumb{flex:none;width:48px;height:48px;border-radius:12px;background:#fff;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--dim)}
+.thumb img{width:100%;height:100%;object-fit:contain;padding:3px}
+.thumb svg{width:24px;height:24px;opacity:.5}
+.thumb.scan-thumb{width:72px;height:72px;border-radius:14px}
+.thumb.scan-thumb svg{width:34px;height:34px}
+.item-btn .item-main,.list>button .item-main{flex:1}
+.sr-row{display:flex;gap:14px;align-items:flex-start}
+.sr-col{min-width:0;flex:1}
+.is-loading{animation:photo-pulse 1.2s ease-in-out infinite}
+@keyframes photo-pulse{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.is-loading{animation:none}}
+@media (max-width:420px){.qty{font-size:52px}.hero{padding:32px 18px}.detail{padding:20px 16px}.product-photo{width:104px;height:104px}.detail-main{gap:12px}}
 </style>
 </head>
 <body>
@@ -934,6 +952,394 @@ function loadFavorites(){
 }
 function saveFavorites(f){lsSet(FAVORITES_LS_KEY,JSON.stringify(f.slice(0,60)));}
 
+/* ===== Foto do produto =====
+   Com internet, busca a foto pelo código de barras na Open Food Facts
+   (refrigerantes, cervejas e comida em geral) e, para o que não é
+   comida/bebida, na Open Products Facts. Se o código não estiver lá,
+   tenta pelo nome com conferência rígida, para não mostrar foto de
+   outro produto. A foto achada fica guardada neste aparelho
+   (IndexedDB) e abre offline depois. A consulta nunca espera a foto:
+   quantidade e preço aparecem na hora e a foto entra quando chegar.
+   Sem foto ou sem internet, fica o ícone de garrafa. */
+var IMAGE_PREFIX="foto:";
+var IMAGE_NONE_TTL=30*24*60*60*1000;
+var imageMemory={};
+var imageQueue=[];
+var imageActive=0;
+var imageObserver=null;
+var imagePendingFull={};
+function gtinOk(code){
+  if(!/^\d+$/.test(code))return false;
+  var sum=0;
+  for(var i=0;i<code.length-1;i++){
+    sum+=Number(code.charAt(code.length-2-i))*(i%2===0?3:1);
+  }
+  return (10-(sum%10))%10===Number(code.charAt(code.length-1));
+}
+function eanCandidates(codes){
+  var seen={},valid=[],others=[];
+  (codes||[]).forEach(function(raw){
+    var code=cleanBarcode(raw||"");
+    if(!(/^\d{8}$/.test(code)||/^\d{12,14}$/.test(code))||seen[code])return;
+    seen[code]=true;
+    if(gtinOk(code))valid.push(code);else others.push(code);
+  });
+  return valid.concat(others);
+}
+function imageKeyFor(codes,description){
+  var eans=eanCandidates(codes);
+  return eans.length?eans[0]:"nome:"+normalizeText(description||"");
+}
+function rowImageCodes(s,rowIdx,extra){
+  var row=s.rows[rowIdx]||[];
+  var codes=[cellToString(row[state.mapping.barcode]),cellToString(row[state.mapping.code])];
+  return codes.concat(extra||[]);
+}
+function photoNoteText(entry){
+  if(!entry)return "";
+  if(entry.status==="ok")return entry.cached?"Foto do produto: Open Food Facts · guardada neste aparelho":"Foto do produto: Open Food Facts";
+  if(entry.status==="loading")return "Buscando a foto do produto…";
+  if(entry.status==="none")return "Sem foto encontrada para este item na fonte pública.";
+  if(entry.status==="error")return navigator.onLine===false
+    ?"Sem foto guardada ainda. Com internet, a foto é buscada e fica guardada neste aparelho."
+    :"Não consegui buscar a foto agora; a consulta segue normal.";
+  return "";
+}
+function photoBoxHtml(codes,description,className,priority){
+  var key=imageKeyFor(codes,description);
+  var entry=imageMemory[key];
+  var inner=entry&&entry.status==="ok"&&entry.url
+    ?'<img src="'+esc(entry.url)+'" alt="" onerror="photoImgError(this)">'
+    :ICONS.bottle;
+  var cls=className+(entry&&entry.status==="loading"?" is-loading":"");
+  return '<span class="'+cls+'" data-img-key="'+esc(key)+'" data-img-codes="'+esc((codes||[]).join(","))+'" data-img-desc="'+esc(description||"")+'"'+(priority?' data-img-priority="1"':"")+' aria-hidden="true">'+inner+"</span>";
+}
+function thumbHtml(codes,description,priority){
+  return photoBoxHtml(codes,description,"thumb",priority);
+}
+function photoNoteHtml(codes,description){
+  var key=imageKeyFor(codes,description);
+  return '<p class="photo-note" data-img-note="'+esc(key)+'">'+esc(photoNoteText(imageMemory[key]))+"</p>";
+}
+function paintProductPhoto(key){
+  var entry=imageMemory[key];
+  Array.prototype.forEach.call(document.querySelectorAll("[data-img-key]"),function(node){
+    if(node.getAttribute("data-img-key")!==key)return;
+    node.classList.toggle("is-loading",!!entry&&entry.status==="loading");
+    if(entry&&entry.status==="ok"&&entry.url){
+      if(!node.querySelector("img"))node.innerHTML='<img src="'+esc(entry.url)+'" alt="" onerror="photoImgError(this)">';
+    }else if(node.querySelector("img")){
+      node.innerHTML=ICONS.bottle;
+    }
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-img-note]"),function(node){
+    if(node.getAttribute("data-img-note")===key)node.textContent=photoNoteText(entry);
+  });
+}
+function photoImgError(img){
+  var box=img.parentNode;
+  if(!box)return;
+  var key=box.getAttribute("data-img-key");
+  if(!key)return;
+  imageMemory[key]={status:"error",partial:true,at:Date.now()};
+  idb("readwrite",function(s){return s.delete(IMAGE_PREFIX+key);}).catch(function(){});
+  paintProductPhoto(key);
+}
+function fetchWithTimeout(url,ms){
+  if(typeof fetch==="undefined")return Promise.reject(new Error("sem fetch"));
+  if(typeof AbortController==="undefined")return fetch(url);
+  var controller=new AbortController();
+  var timer=setTimeout(function(){controller.abort();},ms||9000);
+  return fetch(url,{signal:controller.signal}).then(function(r){
+    clearTimeout(timer);return r;
+  },function(e){clearTimeout(timer);throw e;});
+}
+function fetchJson(url,ms){
+  return fetchWithTimeout(url,ms).then(function(r){return r.text();}).then(function(text){
+    try{return JSON.parse(text);}
+    catch(e){throw new Error("resposta inesperada da fonte de fotos");}
+  });
+}
+function productImageUrl(product){
+  if(!product)return "";
+  return product.image_front_url||product.image_url||product.image_front_small_url||"";
+}
+function lookupProductByCode(host,code){
+  var url="https://"+host+"/api/v2/product/"+encodeURIComponent(code)+
+    ".json?fields=code,product_name,brands,quantity,image_front_url,image_url,image_front_small_url";
+  return fetchJson(url,9000).then(function(data){
+    return data&&data.status===1&&data.product?data.product:null;
+  });
+}
+var IMAGE_GENERIC_TOKENS={ref:1,refrigerante:1,cerv:1,cerveja:1,lata:1,lt:1,long:1,neck:1,ln:1,pet:1,ks:1,garrafa:1,vidro:1,und:1,un:1,unidade:1,cx:1,caixa:1,pc:1,pct:1,pacote:1,descartavel:1,retornavel:1,c:1,com:1,de:1,da:1,do:1,das:1,dos:1,e:1,sabor:1,tipo:1,fibra:1,fibras:1};
+var IMAGE_ATTR_TOKENS={zero:1,sem:1,acucar:1,diet:1,light:1};
+function imageTokens(text){
+  return normalizeText(text||"").split(/[^a-z0-9]+/).filter(function(token){return token!=="";});
+}
+function sizeFromToken(token){
+  var m=/^(\d+(?:[.,]\d+)?)(ml|cl|l|kg|g)$/.exec(token);
+  if(!m)return null;
+  var value=Number(m[1].replace(",","."));
+  if(m[2]==="l"||m[2]==="kg")value*=1000;
+  else if(m[2]==="cl")value*=10;
+  return value;
+}
+function analyzeDescription(description){
+  var tokens=[],size=null;
+  imageTokens(description).forEach(function(token){
+    var tokenSize=sizeFromToken(token);
+    if(tokenSize!==null){if(size===null)size=tokenSize;return;}
+    if(IMAGE_GENERIC_TOKENS[token]||/^\d+$/.test(token))return;
+    if(tokens.indexOf(token)<0)tokens.push(token);
+  });
+  return {tokens:tokens,size:size};
+}
+function candidateSize(product){
+  var text=normalizeText(((product.quantity||"")+" "+(product.product_name||"")).replace(/\s+/g,""));
+  var m=/(\d+(?:[.,]\d+)?)(ml|cl|l|kg|g)(?![a-z])/.exec(text);
+  if(!m)return null;
+  var value=Number(m[1].replace(",","."));
+  if(m[2]==="l"||m[2]==="kg")value*=1000;
+  else if(m[2]==="cl")value*=10;
+  return value;
+}
+/* Conferência rígida da busca pelo nome: marca igual, zero/sem açúcar
+   igual, tamanho igual quando informado, nada de kit/fardo, e código
+   brasileiro (789/790) ou tamanho exato com nome inteiro igual. */
+function scoreNameCandidate(analysis,product){
+  var brands=product.brands||[];
+  if(typeof brands==="string")brands=[brands];
+  var candTokens=imageTokens((product.product_name||"")+" "+brands.join(" ").replace(/xx:/g," "));
+  function has(token){return candTokens.indexOf(token)>=0;}
+  var tokens=analysis.tokens;
+  if(!tokens.length||!has(tokens[0]))return -1;
+  var descZero=tokens.indexOf("zero")>=0||tokens.indexOf("sem")>=0;
+  var candZero=has("zero")||has("sem");
+  if(descZero!==candZero)return -1;
+  if(has("kit")||has("pack")||has("fardo")||/\d+\s*x\s*\d/.test(normalizeText(product.quantity||"")))return -1;
+  var matched=tokens.filter(has).length;
+  var ratio=matched/tokens.length;
+  if(ratio<0.66)return -1;
+  var size=candidateSize(product);
+  if(analysis.size!==null&&size!==null&&Math.abs(analysis.size-size)>1)return -1;
+  var brazilian=/^789|^790/.test(String(product.code||""));
+  var exactSize=analysis.size!==null&&size!==null&&Math.abs(analysis.size-size)<=1;
+  if(!brazilian&&!(exactSize&&ratio===1))return -1;
+  return ratio+(exactSize?0.2:0)+(brazilian?0.1:0);
+}
+function searchProductByName(description){
+  var analysis=analyzeDescription(description);
+  var queryTokens=analysis.tokens.filter(function(token){return !IMAGE_ATTR_TOKENS[token];}).slice(0,3);
+  if(!queryTokens.length)return Promise.resolve(null);
+  function attempt(count){
+    var query=queryTokens.slice(0,count).join(" ");
+    var url="https://search.openfoodfacts.org/search?q="+encodeURIComponent(query)+
+      "&page_size=20&fields=code,product_name,brands,quantity,image_front_url,image_front_small_url";
+    return fetchJson(url,10000).then(function(data){
+      var hits=data&&Array.isArray(data.hits)?data.hits:[];
+      if(!hits.length&&count>1)return attempt(count-1);
+      var best=null,bestScore=-1;
+      hits.forEach(function(hit){
+        if(!productImageUrl(hit))return;
+        var score=scoreNameCandidate(analysis,hit);
+        if(score>bestScore){bestScore=score;best=hit;}
+      });
+      return best;
+    });
+  }
+  return attempt(queryTokens.length);
+}
+function blobToDataUrl(blob){
+  return new Promise(function(resolve,reject){
+    var reader=new FileReader();
+    reader.onload=function(){resolve(String(reader.result||""));};
+    reader.onerror=function(){reject(reader.error);};
+    reader.readAsDataURL(blob);
+  });
+}
+/* Reduz a foto antes de guardar, para caber muita foto no aparelho. */
+function shrinkImage(blob){
+  if(!window.createImageBitmap)return blobToDataUrl(blob);
+  return createImageBitmap(blob).then(function(bitmap){
+    var scale=Math.min(1,360/Math.max(bitmap.width,bitmap.height));
+    var canvas=document.createElement("canvas");
+    canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+    canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+    var ctx=canvas.getContext("2d");
+    ctx.fillStyle="#fff";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+    if(bitmap.close)bitmap.close();
+    if(!canvas.toBlob)return blobToDataUrl(blob);
+    return new Promise(function(resolve){
+      canvas.toBlob(function(out){
+        var chosen=out&&out.size<blob.size?out:blob;
+        blobToDataUrl(chosen).then(resolve,function(){blobToDataUrl(blob).then(resolve);});
+      },"image/jpeg",0.85);
+    });
+  }).catch(function(){return blobToDataUrl(blob);});
+}
+function downloadProductImage(url){
+  return fetchWithTimeout(url,12000).then(function(r){
+    if(!r.ok)throw new Error("foto indisponível");
+    return r.blob();
+  }).then(function(blob){
+    if(!blob||blob.size===0||blob.size>3000000||(blob.type&&blob.type.indexOf("image/")!==0)){
+      throw new Error("foto inválida");
+    }
+    return shrinkImage(blob);
+  });
+}
+/* fullSearch=false (miniatura da lista): só pelo código de barras, para
+   não disparar busca pelo nome em centenas de itens ao rolar a lista.
+   A tela do item, favoritos, recentes e o bip fazem a busca completa. */
+function fetchProductPhoto(codes,description,fullSearch){
+  var eans=eanCandidates(codes).slice(0,2);
+  var chain=Promise.resolve(null);
+  eans.forEach(function(code){
+    chain=chain.then(function(found){
+      if(found)return found;
+      return lookupProductByCode("world.openfoodfacts.org",code).then(function(product){
+        return product&&productImageUrl(product)?product:null;
+      });
+    });
+  });
+  if(fullSearch){
+    eans.slice(0,1).forEach(function(code){
+      chain=chain.then(function(found){
+        if(found)return found;
+        return lookupProductByCode("world.openproductsfacts.org",code).then(function(product){
+          return product&&productImageUrl(product)?product:null;
+        });
+      });
+    });
+    chain=chain.then(function(found){
+      if(found)return found;
+      return searchProductByName(description);
+    });
+  }
+  return chain.then(function(product){
+    if(!product||!productImageUrl(product))return null;
+    var url=productImageUrl(product);
+    return downloadProductImage(url).then(function(dataUrl){
+      return {dataUrl:dataUrl,name:product.product_name||""};
+    }).catch(function(){
+      /* Achou a foto mas não deu para guardar: mostra direto da fonte
+         nesta abertura e tenta guardar de novo na próxima. */
+      return {remoteUrl:url,name:product.product_name||""};
+    });
+  });
+}
+function loadProductPhoto(key,codes,description,fullSearch,cacheOnly){
+  return idb("readonly",function(s){return s.get(IMAGE_PREFIX+key);})
+    .catch(function(){return null;})
+    .then(function(record){
+      if(record&&record.dataUrl){
+        imageMemory[key]={status:"ok",url:record.dataUrl,cached:true,at:record.at||0};
+        return null;
+      }
+      if(record&&record.none&&Date.now()-(record.at||0)<IMAGE_NONE_TTL){
+        imageMemory[key]={status:"none",at:record.at};
+        return null;
+      }
+      if(cacheOnly||navigator.onLine===false){
+        imageMemory[key]={status:"error",partial:true,at:Date.now()};
+        return null;
+      }
+      return fetchProductPhoto(codes,description,fullSearch).then(function(result){
+        if(result&&result.dataUrl){
+          imageMemory[key]={status:"ok",url:result.dataUrl,cached:true,at:Date.now()};
+          return idb("readwrite",function(s){
+            return s.put({dataUrl:result.dataUrl,name:result.name||"",at:Date.now()},IMAGE_PREFIX+key);
+          }).catch(function(){});
+        }
+        if(result&&result.remoteUrl){
+          imageMemory[key]={status:"ok",url:result.remoteUrl,cached:false,at:Date.now()};
+          return null;
+        }
+        if(fullSearch){
+          imageMemory[key]={status:"none",at:Date.now()};
+          return idb("readwrite",function(s){
+            return s.put({none:true,at:Date.now()},IMAGE_PREFIX+key);
+          }).catch(function(){});
+        }
+        imageMemory[key]={status:"none",partial:true,at:Date.now()};
+        return null;
+      });
+    })
+    .catch(function(){
+      imageMemory[key]={status:"error",at:Date.now()};
+    })
+    .then(function(){paintProductPhoto(key);});
+}
+function pumpImageQueue(){
+  while(imageActive<3&&imageQueue.length){
+    var task=imageQueue.shift();
+    imageActive++;
+    var done=function(){imageActive--;pumpImageQueue();};
+    task().then(done,done);
+  }
+}
+function ensureProductPhoto(key,codes,description,fullSearch,cacheOnly){
+  var entry=imageMemory[key];
+  if(entry){
+    if(entry.status==="ok")return;
+    if(entry.status==="loading"){
+      if(fullSearch&&!entry.fullSearch)imagePendingFull[key]={codes:codes,description:description};
+      return;
+    }
+    if(entry.status==="none"&&!(fullSearch&&entry.partial))return;
+    if(entry.status==="error"&&!(fullSearch&&entry.partial)&&Date.now()-(entry.at||0)<15000)return;
+  }
+  imageMemory[key]={status:"loading",fullSearch:!!fullSearch};
+  paintProductPhoto(key);
+  var task=function(){
+    return loadProductPhoto(key,codes,description,fullSearch,cacheOnly).then(function(){
+      var pending=imagePendingFull[key];
+      if(pending){
+        delete imagePendingFull[key];
+        var current=imageMemory[key];
+        if(current&&current.partial)ensureProductPhoto(key,pending.codes,pending.description,true,false);
+      }
+    });
+  };
+  if(fullSearch)imageQueue.unshift(task);else imageQueue.push(task);
+  pumpImageQueue();
+}
+/* Depois de desenhar a tela: foto do item aberto e do bip na hora;
+   miniaturas da lista conforme aparecem na tela, sem travar a rolagem. */
+function hydrateProductPhotos(){
+  var nodes=document.querySelectorAll("[data-img-key]");
+  if(imageObserver)imageObserver.disconnect();
+  var lazy=[];
+  Array.prototype.forEach.call(nodes,function(node){
+    var key=node.getAttribute("data-img-key");
+    var entry=imageMemory[key];
+    if(entry&&entry.status==="ok")return;
+    var codes=(node.getAttribute("data-img-codes")||"").split(",").filter(function(c){return c!=="";});
+    var description=node.getAttribute("data-img-desc")||"";
+    if(node.getAttribute("data-img-priority")==="1"){
+      ensureProductPhoto(key,codes,description,true,false);
+    }else{
+      lazy.push({node:node,key:key,codes:codes,description:description});
+    }
+  });
+  if(!lazy.length)return;
+  var saveData=!!(navigator.connection&&navigator.connection.saveData);
+  function loadLazy(item){ensureProductPhoto(item.key,item.codes,item.description,false,saveData);}
+  if(typeof IntersectionObserver==="undefined"){lazy.forEach(loadLazy);return;}
+  imageObserver=new IntersectionObserver(function(entries){
+    entries.forEach(function(entry){
+      if(!entry.isIntersecting)return;
+      imageObserver.unobserve(entry.target);
+      var item=lazy.filter(function(i){return i.node===entry.target;})[0];
+      if(item)loadLazy(item);
+    });
+  },{rootMargin:"240px"});
+  lazy.forEach(function(item){imageObserver.observe(item.node);});
+}
+
+
 /* ===== Tela ===== */
 var PAGE_SIZE=60;
 var ICONS={
@@ -946,7 +1352,8 @@ var ICONS={
   sound:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.4 5.6a9 9 0 0 1 0 12.8"/></svg>',
   mute:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none"/><path d="m16 9 6 6m0-6-6 6"/></svg>',
   download:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v12m0 0 4-4m-4 4-4-4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" stroke-linecap="round"/></svg>',
-  flashlight:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6c0 2-2 2-2 4a2 2 0 0 1-4 0c0-2-2-2-2-4V2h8z"/><path d="M6 6h12"/><path d="M12 12v10"/></svg>'
+  flashlight:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6c0 2-2 2-2 4a2 2 0 0 1-4 0c0-2-2-2-2-4V2h8z"/><path d="M6 6h12"/><path d="M12 12v10"/></svg>',
+  bottle:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4"/><path d="M10.5 2v3.2c0 .6-.2 1.1-.6 1.5C9 7.6 8.5 8.7 8.5 10v10a2 2 0 0 0 2 2h3a2 2 0 0 0 2-2V10c0-1.3-.5-2.4-1.4-3.3-.4-.4-.6-.9-.6-1.5V2"/><path d="M8.5 13h7"/></svg>'
 };
 var state={
   theme:document.documentElement.dataset.theme==="dark"?"dark":"light",
@@ -1015,7 +1422,7 @@ function render(){
     html+="<h1>Consultar estoque pelo código de barras</h1>";
     html+="<p>Carregue a planilha de estoque ou a lista em PDF e leia o código do produto com a câmera para ver a quantidade na hora.</p>";
     html+='<button type="button" class="btn btn-accent" data-action="load"'+(state.loadingFile?" disabled":"")+">"+ICONS.upload+(state.loadingFile?"Lendo a lista…":"Carregar planilha ou PDF")+"</button>";
-    html+='<p class="small">Aceita Excel (.xlsx, .xls), CSV e PDF — a Sugestão de Envio e a listagem de estoque atual, com quantidade e preço de venda, que o app lê e organiza em itens. A lista fica guardada neste aparelho: depois de carregar, a consulta funciona <strong>sem internet</strong>. Carregue de novo quando quiser os números atualizados.</p>';
+    html+='<p class="small">Aceita Excel (.xlsx, .xls), CSV e PDF — a Sugestão de Envio e a listagem de estoque atual, com quantidade e preço de venda, que o app lê e organiza em itens. A lista fica guardada neste aparelho: depois de carregar, a consulta funciona <strong>sem internet</strong>. Carregue de novo quando quiser os números atualizados. Com internet, a foto de cada produto é buscada pelo código de barras e fica guardada neste aparelho para abrir offline depois.</p>';
     html+='<button type="button" class="btn btn-surface mt2" data-action="download">'+ICONS.download+"Baixar este HTML para o celular</button>";
     html+='<p class="small">Salve o arquivo no celular e abra quando precisar: ele funciona offline, sem instalar nada. Para abrir em tela cheia como aplicativo, use “Adicionar à tela inicial” no menu do navegador.</p>';
     if(state.bindings.length>0)html+='<p class="small">'+state.bindings.length.toLocaleString("pt-BR")+" código(s) vinculado(s) por você continuam guardados e voltam a valer quando uma lista for carregada.</p>";
@@ -1024,6 +1431,7 @@ function render(){
     html+=renderLoaded(s);
   }
   appEl.innerHTML=html;
+  hydrateProductPhotos();
   if(state.notFoundCode&&!state.linkQuery){
     var linkInput=document.getElementById("link-search");
     if(linkInput&&document.activeElement!==linkInput&&state.focusLink){linkInput.focus();state.focusLink=false;}
@@ -1047,7 +1455,7 @@ function renderLoaded(s){
     html+="</div>";
   }
   if(state.confirmingClear){
-    html+='<div class="confirm"><p>Limpar a lista carregada deste aparelho? Para consultar de novo, é só carregar a planilha outra vez.'+(state.bindings.length>0?" Os códigos que você vinculou continuam guardados.":"")+"</p>";
+    html+='<div class="confirm"><p>Limpar a lista carregada deste aparelho? Para consultar de novo, é só carregar a planilha outra vez.'+(state.bindings.length>0?" Os códigos que você vinculou continuam guardados.":"")+" As fotos guardadas dos produtos também continuam neste aparelho.</p>";
     html+='<div class="row2"><button type="button" class="btn-danger" data-action="clear-confirm">'+ICONS.trash+'Sim, limpar</button><button type="button" class="cancel" data-action="clear-cancel">Cancelar</button></div></div>';
   }else{
     html+='<div class="row2"><button type="button" class="btn-soft" data-action="load"'+(state.loadingFile?" disabled":"")+">"+(state.loadingFile?"Lendo…":"Trocar lista")+'</button>';
@@ -1086,7 +1494,7 @@ function renderLoaded(s){
   if(state.selectedRow!==null&&s.rows[state.selectedRow])html+=renderDetail(s,state.selectedRow);
   else if(state.notFoundCode)html+=renderNotFound(s);
   else html+=renderList(s);
-  html+='<p class="footer-note">A lista fica neste aparelho e a consulta funciona sem internet. Toque na estrela para favoritar um item. Os botões “zerados” e “negativos” mostram só os itens sem estoque ou abaixo de zero. Se um item não bipar, busque pelo nome e vincule o código: ele passa a ser reconhecido nas próximas leituras e nas próximas listas.</p>';
+  html+='<p class="footer-note">A lista fica neste aparelho e a consulta funciona sem internet. Toque na estrela para favoritar um item. Os botões “zerados” e “negativos” mostram só os itens sem estoque ou abaixo de zero. Se um item não bipar, busque pelo nome e vincule o código: ele passa a ser reconhecido nas próximas leituras e nas próximas listas. As fotos dos produtos são buscadas com internet e ficam guardadas neste aparelho.</p>';
   return html;
 }
 function itemSubHtml(s,rowIdx,boundRows){
@@ -1124,7 +1532,8 @@ function entryItemHtml(s,entry,action,index){
   var rowIdx=findEntryRow(s,entry);
   var stock=rowIdx!==null?stockOf(s,state.mapping,rowIdx):(typeof entry.stock==="number"?entry.stock:null);
   var desc=rowIdx!==null?rowDescription(s,rowIdx):(entry.description||entry.code);
-  var h='<div class="list-item"><button type="button" class="item-btn" data-action="'+action+'" data-index="'+index+'"><span class="item-main"><span class="item-desc">'+esc(desc)+"</span>";
+  var codes=[entry.code||""].concat(rowIdx!==null?rowImageCodes(s,rowIdx):[]);
+  var h='<div class="list-item"><button type="button" class="item-btn" data-action="'+action+'" data-index="'+index+'">'+thumbHtml(codes,desc,true)+'<span class="item-main"><span class="item-desc">'+esc(desc)+"</span>";
   if(entry.code)h+='<span class="item-sub"><span class="mono">'+esc(entry.code)+"</span></span>";
   h+="</span>"+stockBadge(stock)+"</button>";
   if(rowIdx!==null)h+=favButtonHtml(s,rowIdx);
@@ -1159,10 +1568,20 @@ function renderList(s){
   if(rows.length===0){
     html+='<p class="empty-msg">'+(state.filter==="zerados"?"Nenhum produto zerado nessa lista.":state.filter==="negativos"?"Nenhum produto com estoque negativo nessa lista.":"Nada encontrado. Confira a escrita ou leia o código de barras.")+"</p>";
   }else{
-    var boundRows=boundRowIndexes(s,mapping,state.bindings);
+    var boundCodes={};
+    if(state.bindings.length){
+      var bindingMaps=bindingLookupMaps(s,mapping);
+      state.bindings.forEach(function(b){
+        rowsForBinding(b,bindingMaps.byProductCode,bindingMaps.byDescription).forEach(function(r){
+          if(!boundCodes[r])boundCodes[r]=[];
+          boundCodes[r].push(b.barcode);
+        });
+      });
+    }
+    var boundRows=new Set(Object.keys(boundCodes).map(Number));
     html+='<div class="list" style="margin-top:8px">';
     rows.slice(0,state.visibleCount).forEach(function(rowIdx){
-      html+='<div class="list-item"><button type="button" class="item-btn" data-action="select" data-row="'+rowIdx+'"><span class="item-main"><span class="item-desc">'+esc(rowDescription(s,rowIdx))+"</span>"+itemSubHtml(s,rowIdx,boundRows)+"</span>"+stockBadge(stockOf(s,mapping,rowIdx))+"</button>"+favButtonHtml(s,rowIdx)+"</div>";
+      html+='<div class="list-item"><button type="button" class="item-btn" data-action="select" data-row="'+rowIdx+'">'+thumbHtml(rowImageCodes(s,rowIdx,boundCodes[rowIdx]),rowDescription(s,rowIdx),false)+'<span class="item-main"><span class="item-desc">'+esc(rowDescription(s,rowIdx))+"</span>"+itemSubHtml(s,rowIdx,boundRows)+"</span>"+stockBadge(stockOf(s,mapping,rowIdx))+"</button>"+favButtonHtml(s,rowIdx)+"</div>";
     });
     html+="</div>";
     if(rows.length>state.visibleCount){
@@ -1190,9 +1609,13 @@ function renderDetail(s,rowIdx){
   var fav=isFavoriteRow(s,rowIdx);
   html+='<div class="detail-head"><button type="button" class="back" data-action="back">← Voltar à lista</button>';
   html+='<button type="button" class="fav-pill" data-action="fav" data-row="'+rowIdx+'" aria-pressed="'+fav+'" aria-label="'+(fav?"Tirar dos favoritos":"Favoritar este item")+'">'+(fav?"★ Favorito":"☆ Favoritar")+"</button></div>";
+  var photoCodes=[barcode,code].concat(rowBindings.map(function(b){return b.barcode;}));
+  html+='<div class="detail-main">'+photoBoxHtml(photoCodes,description,"product-photo",true)+'<div class="detail-title">';
   html+="<h2>"+esc(description)+"</h2>";
   var codes=[];if(barcode)codes.push("EAN "+barcode);if(code)codes.push("Cód. "+code);
   if(codes.length)html+='<p class="codes">'+esc(codes.join(" · "))+"</p>";
+  html+=photoNoteHtml(photoCodes,description);
+  html+="</div></div>";
   html+='<div class="qty-box">';
   if(stock!==null&&statusLabel){
     html+='<div class="qty '+tone+'">'+esc(formatQty(stock))+'</div><div class="qty-label">em estoque</div><span class="status '+tone+'">'+statusLabel+"</span>";
@@ -1238,7 +1661,7 @@ function renderNotFound(s){
       html+='<p class="results-head">Toque no produto certo para vincular o código a ele:</p><div class="list">';
       results.slice(0,30).forEach(function(rowIdx){
         var code=rowCode(s,rowIdx);
-        html+='<button type="button" data-action="link-pick" data-row="'+rowIdx+'"><span class="item-main"><span class="item-desc">'+esc(rowDescription(s,rowIdx))+"</span>";
+        html+='<button type="button" data-action="link-pick" data-row="'+rowIdx+'">'+thumbHtml(rowImageCodes(s,rowIdx,[state.notFoundCode]),rowDescription(s,rowIdx),false)+'<span class="item-main"><span class="item-desc">'+esc(rowDescription(s,rowIdx))+"</span>";
         if(code)html+='<span class="item-sub"><span class="mono">'+esc(code)+"</span></span>";
         html+='</span><span class="item-side">'+stockBadge(stockOf(s,mapping,rowIdx))+'<span class="link-chip">Vincular</span></span></button>';
       });
@@ -1445,7 +1868,8 @@ function openScanner(purpose){
       if(frame)frame.className="scanner-frame "+(tone==="bad"?"bad":"ok");
       var meta=stock!==null?"<strong>"+esc(formatQty(stock))+"</strong> em estoque":"Quantidade não informada";
       if(price!==null)meta+=" · "+esc(formatPrice(price));
-      box.innerHTML='<div class="scan-result" role="status"><span class="sr-status '+(tone==="none"?"ok":tone)+'">'+label+'</span><p class="sr-desc">'+esc(rowDescription(s,rowIdx))+'</p><p class="sr-meta">'+meta+'</p><p class="sr-next">Pronto: aponte para o próximo código.</p><div class="row2"><button type="button" id="scan-detail">Ver detalhes</button><button type="button" id="scan-fav">'+(isFavoriteRow(s,rowIdx)?"★ Favorito":"☆ Favoritar")+"</button></div></div>";
+      box.innerHTML='<div class="scan-result" role="status"><div class="sr-row">'+photoBoxHtml([code].concat(rowImageCodes(s,rowIdx)),rowDescription(s,rowIdx),"thumb scan-thumb",true)+'<div class="sr-col"><span class="sr-status '+(tone==="none"?"ok":tone)+'">'+label+'</span><p class="sr-desc">'+esc(rowDescription(s,rowIdx))+'</p><p class="sr-meta">'+meta+'</p><p class="sr-next">Pronto: aponte para o próximo código.</p></div></div><div class="row2"><button type="button" id="scan-detail">Ver detalhes</button><button type="button" id="scan-fav">'+(isFavoriteRow(s,rowIdx)?"★ Favorito":"☆ Favoritar")+"</button></div></div>";
+      hydrateProductPhotos();
       document.getElementById("scan-detail").addEventListener("click",function(){closeScanner();selectRow(rowIdx);});
       document.getElementById("scan-fav").addEventListener("click",function(ev){
         toggleFavorite(rowIdx);
