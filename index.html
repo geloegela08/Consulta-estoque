@@ -87,8 +87,8 @@ main{width:100%;max-width:680px;margin:0 auto;padding:0 16px 40px}
 .mapping label{display:block;font-size:14px;font-weight:700}
 .mapping select{margin-top:5px;width:100%;border:1px solid var(--border);border-radius:12px;background:var(--bg);padding:10px 12px;font-size:16px}
 .warn-box{background:var(--warn-bg);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:14px;font-weight:600;line-height:1.45;margin:0}
-.scan-hero{margin-top:16px;border-radius:24px;padding:24px;font-size:20px}
-.scan-hero svg{width:36px;height:36px}
+.scan-hero{margin-top:12px;border-radius:16px;padding:13px 16px;font-size:17px}
+.scan-hero svg{width:24px;height:24px}
 .mt2{margin-top:8px}
 .search{display:flex;gap:8px;margin-top:16px}
 .search input{flex:1;min-width:0;border:1px solid var(--border);border-radius:16px;background:var(--surface);padding:13px 16px;font-size:16px}
@@ -1626,7 +1626,8 @@ function startVoiceSearch(){
 function esc(v){return String(v===null||v===undefined?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
 function sheet(){if(!state.workbook)return null;return state.workbook.sheets[state.workbook.activeSheet]||state.workbook.sheets[0]||null;}
 function codeIndex(){var s=sheet();return s?buildCodeIndex(s,state.mapping,state.bindings):new Map();}
-function setNotice(kind,text){state.notice={kind:kind,text:text};}
+var noticeTimer=null;
+function setNotice(kind,text){state.notice={kind:kind,text:text};if(noticeTimer){clearTimeout(noticeTimer);noticeTimer=null;}if(kind==="ok"){var current=state.notice;noticeTimer=setTimeout(function(){if(state.notice===current){state.notice=null;render();}},5000);}}
 function scrollTop(){try{window.scrollTo({top:0});}catch(e){window.scrollTo(0,0);}}
 function scrollToDetail(){
   var go=function(){
