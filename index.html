@@ -1656,7 +1656,6 @@ function render(){
   html+='<div><div class="brand-name">Gelo e Gela 08</div><div class="brand-sub">Consulta de Estoque</div></div></div>';
   html+='<div class="topbar">';
   if(state.canInstall)html+='<button type="button" class="pill" data-action="install" aria-label="Instalar o app na tela inicial">'+ICONS.download+"Instalar app</button>";
-  html+='<button type="button" class="pill" data-action="download" aria-label="Baixar este app em um arquivo HTML para usar offline">'+ICONS.download+"Baixar HTML</button>";
   html+='<button type="button" class="pill" data-action="sound" aria-pressed="'+state.soundOn+'" aria-label="'+(state.soundOn?"Desligar o som dos bips":"Ligar o som dos bips")+'">'+(state.soundOn?ICONS.sound+"Som ligado":ICONS.mute+"Som desligado")+"</button>";
   html+='<button type="button" class="pill" data-action="theme" aria-pressed="'+(state.theme==="dark")+'" aria-label="'+(state.theme==="dark"?"Alternar para tema claro":"Alternar para tema escuro")+'">'+(state.theme==="dark"?ICONS.sun+"Claro":ICONS.moon+"Escuro")+"</button>";
   html+="</div></header>";
@@ -1669,8 +1668,6 @@ function render(){
     html+="<p>Carregue a planilha de estoque ou a lista em PDF e leia o código do produto com a câmera para ver a quantidade na hora.</p>";
     html+='<button type="button" class="btn btn-accent" data-action="load"'+(state.loadingFile?" disabled":"")+">"+ICONS.upload+(state.loadingFile?"Lendo a lista…":"Carregar planilha ou PDF")+"</button>";
     html+='<p class="small">Aceita Excel (.xlsx, .xls), CSV e PDF — a Sugestão de Envio e a listagem de estoque atual, com quantidade e preço de venda, que o app lê e organiza em itens. A lista fica guardada neste aparelho: depois de carregar, a consulta funciona <strong>sem internet</strong>. Carregue de novo quando quiser os números atualizados. Depois, abra um item e toque em “Adicionar foto” para fotografar ou escolher uma foto da galeria: ela fica guardada neste aparelho e aparece offline.</p>';
-    html+='<button type="button" class="btn btn-surface mt2" data-action="download">'+ICONS.download+"Baixar este HTML para o celular</button>";
-    html+='<p class="small">Salve o arquivo no celular e abra quando precisar: ele funciona offline, sem instalar nada. Para abrir em tela cheia como aplicativo, use “Adicionar à tela inicial” no menu do navegador.</p>';
     if(state.bindings.length>0)html+='<p class="small">'+state.bindings.length.toLocaleString("pt-BR")+" código(s) vinculado(s) por você continuam guardados e voltam a valer quando uma lista for carregada.</p>";
     html+="</section>";
   }else{
@@ -2034,21 +2031,6 @@ function handleFile(file){
     state.loadingFile=false;render();
   });
 }
-function downloadHtml(){
-  closeScanner();
-  var clone=document.documentElement.cloneNode(true);
-  var app=clone.querySelector("#app");if(app)app.innerHTML="";
-  var scanner=clone.querySelector("#scanner-root");if(scanner)scanner.innerHTML="";
-  var html="<!doctype html>\n"+clone.outerHTML;
-  var blob=new Blob([html],{type:"text/html;charset=utf-8"});
-  var url=URL.createObjectURL(blob);
-  var a=document.createElement("a");
-  a.href=url;a.download="consulta-de-estoque.html";
-  document.body.appendChild(a);a.click();a.remove();
-  setTimeout(function(){URL.revokeObjectURL(url);},4000);
-  setNotice("ok","Arquivo consulta-de-estoque.html baixado. Salve no celular e abra quando precisar: ele funciona sem internet, com planilha, PDF, câmera, busca por voz, fotos manuais dos produtos e vínculos.");
-  render();
-}
 /* Câmera: leitor nativo do aparelho quando existe; senão, ZXing embutido. */
 var scannerState=null;
 function closeScanner(){
@@ -2265,7 +2247,6 @@ appEl.addEventListener("click",function(event){
     var fav=state.favorites[Number(btn.getAttribute("data-index"))];
     if(fav){if(fav.code)lookup(fav.code,{silent:true});else{state.query=fav.description;render();}}
   }
-  else if(action==="download")downloadHtml();
   else if(action==="load"){stopVoiceSearch(true);fileInput.click();}
   else if(action==="voice-search")startVoiceSearch();
   else if(action==="product-photo-add"||action==="product-photo-change"){
