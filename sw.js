@@ -1,11 +1,11 @@
 // Estoque (Gelo e Gela 08) - abre offline sem travar atualizacoes.
 // Navegacao: rede primeiro (versao nova sempre que houver internet),
 // cache apenas como reserva quando estiver sem conexao.
-var CACHE = "estoque-v2";
+var CACHE = "estoque-v3";
 self.addEventListener("install", function (event) {
   event.waitUntil(
     caches.open(CACHE).then(function (cache) {
-      return cache.addAll(["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon.svg"]);
+      return cache.addAll(["./", "./index.html", "./manifest.webmanifest", "./icon.svg"]);
     }).then(function () { return self.skipWaiting(); })
   );
 });
