@@ -98,7 +98,7 @@ main{width:100%;max-width:680px;margin:0 auto;padding:0 16px 40px}
 .voice-msg.listening{background:var(--warn-bg);color:var(--warn)}
 .voice-msg.ok{background:var(--ok-bg);color:var(--ok)}
 .voice-msg.error{background:var(--bad-bg);color:var(--bad)}
-.detail{margin-top:16px;padding:24px}
+.detail{margin-top:16px;padding:24px;scroll-margin-top:12px}
 .back{color:var(--accent);font-size:14px;font-weight:700;padding:8px 2px}
 :root[data-theme="dark"] .back{color:#7db3e8}
 .detail h2{font-size:24px;line-height:1.25;margin:8px 0 0;overflow-wrap:break-word}
@@ -1606,6 +1606,17 @@ function sheet(){if(!state.workbook)return null;return state.workbook.sheets[sta
 function codeIndex(){var s=sheet();return s?buildCodeIndex(s,state.mapping,state.bindings):new Map();}
 function setNotice(kind,text){state.notice={kind:kind,text:text};}
 function scrollTop(){try{window.scrollTo({top:0});}catch(e){window.scrollTo(0,0);}}
+function scrollToDetail(){
+  var go=function(){
+    var el=document.getElementById("item-detail");
+    if(!el){scrollTop();return;}
+    var reduce=false;
+    try{reduce=window.matchMedia("(prefers-reduced-motion: reduce)").matches;}catch(e){}
+    try{el.scrollIntoView({behavior:reduce?"auto":"smooth",block:"start"});}
+    catch(e){el.scrollIntoView();}
+  };
+  if(window.requestAnimationFrame)window.requestAnimationFrame(go);else go();
+}
 var audioCtx=null;
 function tone(freq,delay,dur,type,vol){
   if(!state.soundOn)return;
@@ -1841,7 +1852,7 @@ function renderDetail(s,rowIdx){
     if(!shown[i]&&value!=="")extras.push({header:header,value:typeof raw==="number"?formatQty(raw):value,crit:value.toUpperCase().indexOf("CR")===0});
   });
   var rowBindings=bindingsForRow(s,mapping,rowIdx,state.bindings);
-  var html='<section class="card detail">';
+  var html='<section class="card detail" id="item-detail">';
   var fav=isFavoriteRow(s,rowIdx);
   html+='<div class="detail-head"><button type="button" class="back" data-action="back">← Voltar à lista</button>';
   html+='<button type="button" class="fav-pill" data-action="fav" data-row="'+rowIdx+'" aria-pressed="'+fav+'" aria-label="'+(fav?"Tirar dos favoritos":"Favoritar este item")+'">'+(fav?"★ Favorito":"☆ Favoritar")+"</button></div>";
@@ -1934,7 +1945,7 @@ function addRecent(rowIdx){
 function selectRow(rowIdx){
   resetPhotoUi();
   state.selectedRow=rowIdx;state.notFoundCode=null;
-  addRecent(rowIdx);render();scrollTop();
+  addRecent(rowIdx);render();scrollToDetail();
 }
 function lookup(rawCode,opts){
   var code=String(rawCode).trim(),s=sheet();
