@@ -242,7 +242,7 @@ main{width:100%;max-width:680px;margin:0 auto;padding:0 16px 40px}
 .sr-col{min-width:0;flex:1}
 .is-loading{animation:photo-pulse 1.2s ease-in-out infinite}
 @keyframes photo-pulse{50%{opacity:.45}}
-.back-to-top{position:fixed;right:max(16px,calc(50% - 324px));bottom:calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));z-index:40;display:inline-flex;align-items:center;gap:7px;min-height:52px;padding:12px 18px 12px 15px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:16px;font-weight:800;box-shadow:0 6px 18px rgba(6,40,61,.32)}
+.back-to-top{position:fixed;right:max(16px,calc(50% - 324px));bottom:calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));z-index:9999;display:inline-flex;visibility:visible;opacity:1;align-items:center;gap:7px;min-height:52px;padding:12px 18px 12px 15px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:16px;font-weight:800;box-shadow:0 6px 18px rgba(6,40,61,.32)}
 .back-to-top svg{width:22px;height:22px;flex:none}
 .back-to-top:active{transform:scale(.96)}
 @media (prefers-reduced-motion:reduce){.is-loading,.search .voice-btn.is-listening{animation:none}}
@@ -254,7 +254,7 @@ main{width:100%;max-width:680px;margin:0 auto;padding:0 16px 40px}
 <input id="product-photo-camera-input" type="file" hidden aria-label="Tirar foto do produto" accept="image/*" capture="environment">
 <input id="product-photo-gallery-input" type="file" hidden aria-label="Escolher foto do produto da galeria" accept="image/*">
 <main id="app"></main>
-<button id="back-to-top" class="back-to-top" type="button" aria-label="Subir ao topo" title="Subir ao topo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg><span>Topo</span></button>
+<button id="back-to-top" class="back-to-top" type="button" style="position:fixed;right:16px;bottom:18px;z-index:9999;display:inline-flex;visibility:visible;opacity:1" aria-label="Subir ao topo" title="Subir ao topo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg><span>↑ Topo</span></button>
 <div id="scanner-root"></div>
 <script>/* SheetJS (xlsx) — biblioteca embutida para leitura offline de planilhas. Licença Apache-2.0. */
 /*! xlsx.js (C) 2013-present SheetJS -- http://sheetjs.com */
