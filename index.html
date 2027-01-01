@@ -168,7 +168,7 @@ main{width:100%;max-width:680px;margin:0 auto;padding:0 16px 40px}
 .badge.none{background:var(--surface-alt);color:var(--dim)}
 .link-chip{flex:none;border-radius:999px;background:var(--amber);color:var(--on-amber);padding:5px 12px;font-size:14px;font-weight:800}
 .item-side{flex:none;display:flex;align-items:center;gap:8px}
-.section{margin-top:20px}
+.section{margin-top:20px;scroll-margin-top:12px}
 .section-head{display:flex;flex-direction:column;align-items:stretch;gap:10px}
 .section-head h2{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);margin:0}
 .segmented{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;width:100%;box-sizing:border-box;background:var(--surface-alt);border:1px solid var(--border,transparent);border-radius:14px;padding:4px;font-size:14px;font-weight:700}
@@ -1145,6 +1145,7 @@ function startVoiceSearch(){
     };
     if(isFinal)state.voiceListening=false;
     render();
+    if(isFinal)scrollToResults();
   };
   recognition.onerror=function(event){
     voiceHadError=true;
@@ -1187,9 +1188,9 @@ function codeIndex(){var s=sheet();return s?buildCodeIndex(s,state.mapping,state
 var noticeTimer=null;
 function setNotice(kind,text){state.notice={kind:kind,text:text};if(noticeTimer){clearTimeout(noticeTimer);noticeTimer=null;}if(kind==="ok"){var current=state.notice;noticeTimer=setTimeout(function(){if(state.notice===current){state.notice=null;render();}},5000);}}
 function scrollTop(){try{window.scrollTo({top:0});}catch(e){window.scrollTo(0,0);}}
-function scrollToDetail(){
+function scrollToElement(id){
   var go=function(){
-    var el=document.getElementById("item-detail");
+    var el=document.getElementById(id);
     if(!el){scrollTop();return;}
     var reduce=false;
     try{reduce=window.matchMedia("(prefers-reduced-motion: reduce)").matches;}catch(e){}
@@ -1198,6 +1199,8 @@ function scrollToDetail(){
   };
   if(window.requestAnimationFrame)window.requestAnimationFrame(go);else go();
 }
+function scrollToDetail(){scrollToElement("item-detail");}
+function scrollToResults(){scrollToElement("search-results");}
 var audioCtx=null;
 function tone(freq,delay,dur,type,vol){
   if(!state.soundOn)return;
@@ -1392,7 +1395,7 @@ function renderList(s){
     }
   }
   var heading=state.matchRows?"Produtos com esse código":state.query?rows.length.toLocaleString("pt-BR")+" resultado(s)":state.filter==="zerados"?"Itens zerados ("+rows.length.toLocaleString("pt-BR")+")":state.filter==="negativos"?"Itens negativos ("+rows.length.toLocaleString("pt-BR")+")":"Produtos da planilha";
-  html+='<section class="section"><div class="section-head"><h2>'+esc(heading)+"</h2>";
+  html+='<section class="section" id="search-results"><div class="section-head"><h2>'+esc(heading)+"</h2>";
   if(mapping.stock>=0){
     html+='<div class="segmented"><button type="button" data-action="filter" data-filter="todos" aria-pressed="'+(state.filter==="todos")+'">Todos</button><button type="button" data-action="filter" data-filter="zerados" aria-pressed="'+(state.filter==="zerados")+'">Zerados</button><button type="button" data-action="filter" data-filter="negativos" aria-pressed="'+(state.filter==="negativos")+'">Negativos</button></div>';
   }
@@ -1543,7 +1546,7 @@ function lookup(rawCode,opts){
     if(!opts||!opts.silent)playMultiple();
     state.selectedRow=null;state.notFoundCode=null;state.matchRows=found;
     setNotice("ok","Código "+code+": "+found.length+" produtos com esse código. Toque no certo.");
-    render();scrollTop();
+    render();scrollToResults();
   }else{
     if(!opts||!opts.silent)playNotFound();
     state.selectedRow=null;state.matchRows=null;state.linkQuery="";state.confirmLinkRow=null;
@@ -1862,7 +1865,7 @@ appEl.addEventListener("click",function(event){
   else if(action==="fav")toggleFavorite(Number(btn.getAttribute("data-row")));
   else if(action==="favorite"){
     var fav=state.favorites[Number(btn.getAttribute("data-index"))];
-    if(fav){if(fav.code)lookup(fav.code,{silent:true});else{state.query=fav.description;render();}}
+    if(fav){if(fav.code)lookup(fav.code,{silent:true});else{state.query=fav.description;render();scrollToResults();}}
   }
   else if(action==="load"){stopVoiceSearch(true);fileInput.click();}
   else if(action==="voice-search")startVoiceSearch();
@@ -1910,11 +1913,11 @@ appEl.addEventListener("click",function(event){
     resetPhotoUi();
     state.filter=btn.getAttribute("data-filter");state.visibleCount=PAGE_SIZE;
     state.selectedRow=null;state.notFoundCode=null;state.matchRows=null;state.query="";
-    render();
+    render();scrollToResults();
   }
   else if(action==="recent"){
     var recent=state.recents[Number(btn.getAttribute("data-index"))];
-    if(recent){if(recent.code)lookup(recent.code,{silent:true});else{state.query=recent.description;render();}}
+    if(recent){if(recent.code)lookup(recent.code,{silent:true});else{state.query=recent.description;render();scrollToResults();}}
   }
   else if(action==="unlink"){
     var barcode=btn.getAttribute("data-code");
@@ -1949,6 +1952,11 @@ appEl.addEventListener("submit",function(event){
     var value=state.query.trim();if(!value)return;
     if(lookupByCode(codeIndex(),value).length>0)lookup(value);
     else if(/^\d{6,}$/.test(cleanBarcode(value)))lookup(value);
+    else{
+      /* Busca pelo nome: a lista já está filtrada; fecha o teclado e rola até o resultado. */
+      if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+      render();scrollToResults();
+    }
   }else if(event.target.id==="manual-link-form"&&state.selectedRow!==null){
     var input=document.getElementById("manual-link-input");
     var code=input?input.value.trim():"";
