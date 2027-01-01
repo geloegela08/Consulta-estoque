@@ -1,7 +1,7 @@
 // Estoque (Gelo e Gela 08) - abre offline sem travar atualizacoes.
 // Navegacao: rede primeiro (versao nova sempre que houver internet),
 // cache apenas como reserva quando estiver sem conexao.
-var CACHE = "estoque-v10";
+var CACHE = "estoque-v11";
 self.addEventListener("install", function (event) {
   event.waitUntil(
     caches.open(CACHE).then(function (cache) {
@@ -22,7 +22,7 @@ self.addEventListener("fetch", function (event) {
   var req = event.request;
   if (req.method !== "GET" || req.mode !== "navigate") return;
   event.respondWith(
-    fetch(req).then(function (res) {
+    fetch(req,{cache:"no-store"}).then(function (res) {
       var copy = res.clone();
       caches.open(CACHE).then(function (cache) { cache.put("./index.html", copy); });
       return res;
